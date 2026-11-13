@@ -1,15 +1,35 @@
 import { Stack } from "expo-router";
 import { AquarioProvider } from "@/contexts/AquarioContext";
+import { AuthProvider, useAuthContext } from "@/contexts/AuthContext";
 import { RegistroProvider } from "@/contexts/RegistroContext";
+
+function NavegacaoRaiz() {
+  const { token, carregando } = useAuthContext();
+
+  if (carregando) {
+    return null;
+  }
+
+  return (
+    <Stack>
+      <Stack.Protected guard={token !== null}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={token === null}>
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+      </Stack.Protected>
+    </Stack>
+  )
+}
 
 export default function RootLayout() {
   return (
-    <AquarioProvider>
-      <RegistroProvider>
-        <Stack>
-          <Stack.Screen name="(tabs)" options={{headerShown: false}}/>
-        </Stack>
-      </RegistroProvider>
-    </AquarioProvider>
+    <AuthProvider>
+      <AquarioProvider>
+        <RegistroProvider>
+          <NavegacaoRaiz/>
+        </RegistroProvider>
+      </AquarioProvider>
+    </AuthProvider>
   );
 }

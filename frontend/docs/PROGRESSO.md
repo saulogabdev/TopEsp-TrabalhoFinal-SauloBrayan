@@ -10,6 +10,8 @@ envie este arquivo e diga: "continue como meu professor a partir daqui".
   de *outro* app, e depois **revisa** o código (lendo os arquivos e rodando lint e typecheck).
   Ele não escreve o código das tarefas, a não ser quando o Saulo autoriza explicitamente.
 - As explicações usam analogias com Java e Spring, que é a área de domínio do Saulo.
+- Ao passar uma tarefa, o Claude marca o que é **novo** e o que é **repetitivo** (algo já feito e aprendido
+  numa aula anterior). O Saulo decide se faz a parte repetitiva ou se passa para o Claude.
 - **Todo passo vem com um exemplo de código** de outro app (livraria, cinema...), mostrando exatamente
   aquele pedaço. Nunca pedir para o Saulo escrever algo que não foi mostrado num exemplo parecido,
   nem pular a explicação de um arquivo (ex.: o `api.ts`).
@@ -240,7 +242,7 @@ Swagger: http://localhost:8080/swagger-ui.html. Usuário de teste: `saulo@teste.
 
 **Commit:** `refactor: alinha tipos de aquário com a API`
 
-### Parte 2: camada de service (em andamento)
+### Parte 2: camada de service ✅
 
 **Conceitos**
 - Service no app = `@Service` que chama outra API. As telas não sabem que existe HTTP. Um arquivo que
@@ -261,12 +263,112 @@ Swagger: http://localhost:8080/swagger-ui.html. Usuário de teste: `saulo@teste.
 **O que foi feito**
 - `.env.local`, `api.ts` e `usuarioService.ts` com o `login` (revisados, `tsc` e lint ok).
 
-**Falta para fechar a Parte 2**
-- `aquarioService.ts`: trocar a URL `/aquarios` (não existe) por `/aquarios/meus`; criar o
-  `cadastrarAquario(token, novoAquario): Promise<void>` (`POST /aquarios/cadastrar`); opcional: import
-  `@/types` e nome `listarMeusAquarios`.
-- Testar com um botão provisório na aba Perfil (`login` → token → listar → `console.log`).
-- Commit: `feat: adiciona services de usuário e aquário para a API`.
+- `aquarioService.ts` com `listarMeusAquarios(token)` (`GET /aquarios/meus`) e
+  `cadastrarAquario(token, novoAquario)` (`POST /aquarios/cadastrar`). Revisado em 24/10/2026, `tsc` e lint ok.
+- **Commits:** `feat: adiciona service de aquários` · `feat: adiciona cadastro de aquário ao service`
+
+- Teste de ponta a ponta (24/10/2026) ✅: o botão provisório da aba Perfil faz `login` → `cadastrarAquario`
+  → `listarMeusAquarios` → `console.log`, e os dados aparecem no MySQL Workbench. (Ainda sem commit.)
+- MySQL Workbench: host `127.0.0.1`, porta **3308** (não 3306), usuário `aquacare`, banco `aquacare`,
+  senha = `MYSQL_PASSWORD` do `.env` do backend. Use para olhar os dados; para mudar, use a API.
+- Lição: o banco é **por computador** (cada PC tem o seu container). Neste PC o usuário de teste é
+  `saulo@teste.com` / `saulo123`, criado pelo Swagger (`POST /usuarios/cadastrar`).
+  Para achar um erro de login: teste a mesma requisição no Swagger primeiro.
+
+**Parte 2 concluída.**
+
+### Parte 3: tela de login + `AuthContext` ✅
+
+**Conceitos**
+- `Stack.Protected guard={...}`: as telas dentro dele só existem quando o `guard` é `true`.
+  É uma regra declarada num lugar só, como o `authorizeHttpRequests` do Spring Security.
+- ⚠️ Quando o `guard` vai de `true` para `false`, o Expo Router tira o usuário da tela. Mas de `false` para
+  `true` ele **não** leva o usuário até a tela nova. Solução: proteger o login com o `guard` **invertido**
+  (`token === null`). Assim existe sempre exatamente uma tela disponível, e a troca é automática nos dois sentidos.
+- Isso protege só a navegação. Quem protege os dados é o backend, com o token.
+- Um hook só funciona **abaixo** do seu Provider: o `_layout.tsx` raiz foi dividido em `RootLayout`
+  (coloca os Providers) e `NavegacaoRaiz` (usa o `useAuthContext` e monta o Stack).
+- O `AuthProvider` fica por fora dos outros, porque eles vão precisar do token para chamar a API.
+- Guardar o mínimo no Context (o `token`) e **derivar** o resto (`token !== null` = está logado),
+  sem um segundo estado para manter sincronizado.
+- `useState<string | null>(null)`: o tipo precisa ser declarado, senão o TypeScript acha que é sempre `null`.
+- O `entrar` é `async` (`Promise<void>`) e **não** tem `try/catch`: o erro sobe para a tela, que mostra a mensagem.
+- Na tela: estados `carregando` (botão com `disabled` e o texto "Entrando...") e `erro`, com `try/catch/finally`
+  (o `finally` roda sempre) e `if (e instanceof Error)`.
+- Mensagem condicional com `erro !== "" && <Text>`: a comparação explícita evita o erro
+  "Text strings must be rendered within a `<Text>` component" quando o texto é vazio.
+- `TextInput`: `secureTextEntry` (senha), `autoCapitalize="none"` e `keyboardType="email-address"`.
+
+**O que foi feito**
+- `src/contexts/AuthContext.tsx` (`token`, `entrar`, `sair`, `useAuthContext`).
+- `src/app/login.tsx` fora das abas, com carregando e erro (a mensagem de erro foi escrita pelo Claude, com autorização).
+- `_layout.tsx` com os dois `Stack.Protected`. A aba Perfil tem o botão "Sair", e o botão provisório saiu.
+
+**Limitações conhecidas (resolvidas na Parte 4)**
+- O token fica só em memória: ao recarregar o app, volta para o login. (Resolvido na 4A.)
+- Os aquários do Dashboard ainda são os de memória (`aquariosIniciais`), e não os da API. (Parte 4B.)
+
+**Configuração por computador**
+- O `.env.local` é ignorado pelo Git (`.env*.local`): **cada computador precisa criar o seu**, com
+  `EXPO_PUBLIC_API_URL=http://<IP do PC que roda o backend>:8080`. Sem ele, o `api.ts` lança erro ao abrir o app.
+  Depois de mudar o `.env.local`, reinicie o `npx expo start`.
+
+**Rodar o backend no Windows (PC de casa, 24/10/2026)**
+- Erro `JAVA_HOME environment variable is not defined correctly`: o `mvnw` precisa da variável `JAVA_HOME`
+  apontando para a pasta do JDK (`C:\Program Files\Java\jdk-24`). O `java -version` funcionar não basta.
+  Criar com: `[Environment]::SetEnvironmentVariable("JAVA_HOME", "C:\Program Files\Java\jdk-24", "User")`.
+- Variáveis de ambiente só valem para programas abertos **depois** da mudança: feche o VS Code inteiro.
+- **WSL ≠ Windows**: o WSL é um Linux à parte, com variáveis e programas próprios. O `JAVA_HOME` do Windows
+  não existe dentro dele. Rode o backend no PowerShell **sem** WSL, com `.\mvnw spring-boot:run`.
+- IP para o celular: no Windows, use o `ipconfig` (adaptador Wi-Fi, "Endereço IPv4"). O `hostname -I`
+  do WSL mostra o IP da máquina virtual, que o celular não alcança. Se der `Network request failed`,
+  verifique o Firewall do Windows (porta 8080) e teste antes na versão web.
+- Este PC tem o JDK 24; o backend pede o 21. Se aparecer erro de compilação (ex.: Lombok), instalar o JDK 21.
+
+### Parte 4A: guardar o token no aparelho ✅
+
+**Conceitos**
+- `expo-secure-store` (Keychain no iPhone, armazenamento criptografado no Android): `setItemAsync`,
+  `getItemAsync` (devolve `string | null`) e `deleteItemAsync`. Instale com `npx expo install`, que também
+  adiciona o config plugin no `app.json` (o `app.json`, o `package.json` e o `package-lock.json` vão no commit).
+- ⚠️ O SecureStore **não funciona na web**. Lá usamos o `localStorage` (síncrono e sem criptografia, só para testes).
+- `Platform.OS === "web"` escolhe a implementação. O `tokenStorage.ts` esconde isso do resto do app
+  (como um `TokenRepository` com duas implementações). Uma função `async` sem `await` também devolve `Promise`.
+- Chave em constante (`CHAVE_TOKEN = "aquacare.token"`): um erro de digitação não cria outra chave sem aviso.
+- `useEffect(() => {...}, [])`: roda **uma vez**, depois que o componente aparece (como o `@PostConstruct`).
+  Ele não aceita uma função `async` direto: crie a função `async` dentro e chame em seguida.
+  Fica no `AuthProvider`: o código que carrega um dado fica junto do estado que o guarda.
+- Estado `carregando` (começa `true`): enquanto o token não foi lido, o layout retorna `null`, evitando a "piscada" do login.
+- O `setCarregando(false)` vai no **`finally`**, senão uma falha na leitura deixa o app em branco para sempre.
+- No `entrar`: **primeiro** o que pode falhar (`salvarToken`), **depois** o que muda a tela (`setToken`).
+- Validade do JWT: a API é stateless, então o `exp` é a única forma de um token deixar de valer. O "Sair"
+  apaga só a cópia do celular. O app precisa tratar token vencido (403 → `sair()`), assunto da Parte 4B.
+
+**O que foi feito**
+- `src/services/tokenStorage.ts` (`salvarToken`, `obterToken`, `removerToken`).
+- `AuthContext` com `carregando` e `useEffect`; o `_layout.tsx` retorna `null` enquanto carrega.
+
+**Commit:** `feat: persiste o token com SecureStore no celular e localStorage na web` (+ o ajuste do `finally`)
+
+### Parte 4B-1: listar os aquários da API ✅ (ainda sem commit)
+
+**Conceitos**
+- Um Context usando outro: o `AquarioProvider` chama o `useAuthContext()` para pegar o token. Funciona porque
+  o `AuthProvider` está por fora (como um `@Service` injetando outro).
+- `useEffect(..., [token])`: roda ao aparecer **e** sempre que o token muda (entrar, sair, trocar de usuário).
+  Ao sair, limpe tudo da sessão (lista, seleção e erro) para o próximo usuário não ver dados do anterior.
+- Os estados de um dado da rede: carregando, erro, vazio e com dados. A tela mostra cada um.
+  `listaVazia = !carregando && erro === "" && aquarios.length === 0` evita "você não tem aquários" enquanto carrega ou com erro.
+- ⚠️ O `setAlgo(valor)` **não muda a variável na hora**: ele agenda um re-render. Na execução atual, o estado
+  ainda tem o valor antigo (uma "foto"). Use a variável local que já tem o valor novo (`listaAquarios`).
+  O aviso `react-hooks/exhaustive-deps` do lint costuma apontar esse tipo de bug.
+- Ao carregar a lista de um novo login, selecionar o primeiro aquário (a seleção anterior era de outra sessão).
+- `ActivityIndicator`: o indicador de carregamento nativo.
+
+**O que foi feito**
+- `AquarioContext`: sem `aquariosIniciais`; `carregando`, `erro`, `idSelecionado: number | null` e `useEffect([token])`.
+- Dashboard com os avisos de carregando, erro e lista vazia (escritos pelo Claude, com autorização).
+- O `adicionarAquario` ainda adiciona só na memória (Parte 4B-2).
 
 ---
 
@@ -348,15 +450,22 @@ Correção no backend: `springdoc.use-fqn=true` no `application.properties`, ou 
 4. Nome diferente entre request (`nivelPlanta`) e response (`nivelPlantas`) do aquário.
 5. Regra: aquário sem plantas (o enum não tem "nenhum") e equipamento `OUTRO`.
 6. Documentação: `springdoc.use-fqn=true` para resolver a colisão dos `DadosRequest` no Swagger.
+7. Validade do JWT (hoje 24 h): para um app de uso esporádico, avaliar 7 a 30 dias. **Não** remover a validade:
+   como a API é stateless, o `exp` é a única forma de um token "morrer" (o "Sair" do app só apaga a cópia
+   do celular; o token continua válido no servidor até vencer). Justificar o valor escolhido no artigo.
 
 ## Próximos passos
 
 **Aula 7, integração com a API:**
 1. ✅ Alinhar os tipos de aquário com a API.
-2. ⏳ Camada de service (ver "Falta para fechar a Parte 2" na Aula 7).
-3. Login: tela fora das abas, guardar o token num `AuthContext`, enviar `Authorization: Bearer` e
-   redirecionar para `/login` no `_layout.tsx`. Os services continuam recebendo o token por parâmetro.
-4. Listar os aquários com `GET /aquarios/meus`, com estados de carregando e erro.
+2. ✅ Camada de service.
+3. ✅ Login: tela fora das abas, token no `AuthContext`, `Stack.Protected` no `_layout.tsx`.
+4. ✅ Parte 4A: token guardado no aparelho.
+   ⏭️ Parte 4B: ligar o `AquarioContext` na API, em três etapas:
+   - 4B-1: listar (`GET /aquarios/meus`) quando o token muda, com carregando, erro e lista vazia;
+   - 4B-2: cadastrar (`POST /aquarios/cadastrar`) e recarregar a lista; o formulário espera e mostra erros;
+   - 4B-3: token vencido (403) → `sair()`, com um erro próprio (`ErroApi` com `status`).
+   Os services continuam recebendo o token por parâmetro, e quem passa é o Context.
 5. Salvar o registro com `POST /registro/cadastrar` e mostrar os alertas devolvidos.
 6. Arrumar a pasta do backend: trocar o ZIP de `~/Downloads` por um `git clone` (para receber `git pull`).
 
