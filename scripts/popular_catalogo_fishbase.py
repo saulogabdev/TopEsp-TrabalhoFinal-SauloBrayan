@@ -113,17 +113,25 @@ def extrair_nivel_trofico(texto: str) -> float | None:
     return None
 
 
+def extrair_linha_ambiente(texto: str) -> str:
+    """Localiza a linha de ambiente do FishBase, ex: 'Freshwater; pelagic; pH range: 5'.
+    Ela não fica no começo do texto (antes vêm os menus do site), por isso é
+    procurada pelo padrão 'Freshwater;' / 'Marine;' / 'Brackish;' em qualquer posição."""
+    m = re.search(r"\b(Freshwater|Marine|Brackish)\s*;[^.]*", texto)
+    return m.group(0) if m else ""
+
+
 def extrair_regiao_nado(texto: str) -> str:
     """O FishBase classifica a posição na coluna d'água logo após o tipo de água,
-    ex: 'Freshwater; pelagic; pH range...' ou 'Freshwater; demersal; pH range...'.
-    Não existe um termo padrão do FishBase para 'topo' — por isso só diferenciamos
-    fundo (demersal/benthopelagic/reef-associated) de meio (pelagic e variações).
+    ex: 'Freshwater; pelagic; ...' ou 'Freshwater; demersal; ...'. Pelo glossário do
+    FishBase, só 'demersal' (e 'bathydemersal') significa viver no fundo;
+    'benthopelagic' é misto (fundo, meio e superfície), 'pelagic' é coluna d'água e
+    'reef-associated' não indica altura. Não há termo para 'topo', então tudo que
+    não é demersal fica como MEIO.
     """
-    inicio = texto[:200].lower()
-    if "demersal" in inicio or "benthopelagic" in inicio or "reef-associated" in inicio:
+    linha = extrair_linha_ambiente(texto).lower()
+    if "demersal" in linha:
         return "FUNDO"
-    if "pelagic" in inicio:
-        return "MEIO"
     return REGIAO_NADO_PADRAO
 
 
@@ -145,8 +153,11 @@ def habito_alimentar_por_nivel_trofico(nivel: float | None) -> str:
 
 
 def eh_marinho_ou_salobro(texto: str) -> bool:
-    inicio = texto[:200]
-    return "Marine" in inicio or "Brackish" in inicio
+    """Considera de água salgada só quando o ambiente PRINCIPAL é marinho ou salobro.
+    Espécies 'Freshwater; brackish; ...' (de água doce que toleram salobra) continuam
+    sendo de água doce."""
+    linha = extrair_linha_ambiente(texto)
+    return linha.startswith("Marine") or linha.startswith("Brackish")
 
 
 def buscar_especie(nome_cientifico: str) -> dict | None:
@@ -231,18 +242,21 @@ def montar_slug_seriouslyfish(nome_cientifico: str) -> str:
 
 
 def extrair_agressividade(texto: str) -> str | None:
-    """Procura o campo 'Temperament' e a palavra logo depois dele (peaceful,
-    semi-aggressive, aggressive ou territorial)."""
-    m = re.search(r"Temperament.{0,30}?(peaceful|semi-aggressive|aggressive|territorial)",
-                  texto, re.IGNORECASE)
+    """Lê o valor do campo 'Temperament' da ficha do Seriously Fish, que vem logo
+    antes do campo 'Social' (ex: 'Temperament peaceful Social ...' ou, no Betta,
+    'Temperament needs a tank of its own Social ...'). Valor não reconhecido gera
+    aviso de revisão em vez de assumir silenciosamente que a espécie é pacífica."""
+    m = re.search(r"Temperament\s+(.{1,60}?)\s+Social\b", texto)
     if not m:
         return None
-    palavra = m.group(1).lower()
-    if palavra == "peaceful":
-        return "PACIFICO"
-    if palavra == "semi-aggressive":
+    valor = m.group(1).lower()
+    if "semi-aggressive" in valor or "semi aggressive" in valor:
         return "SEMI_AGRESSIVO"
-    return "AGRESSIVO"  # aggressive ou territorial
+    if any(t in valor for t in ("aggressive", "territorial", "predatory", "tank of its own")):
+        return "AGRESSIVO"
+    if "peaceful" in valor:
+        return "PACIFICO"
+    return None
 
 
 def extrair_padrao_territorial(texto: str) -> str:
@@ -281,6 +295,9 @@ def buscar_seriouslyfish(nome_cientifico: str) -> dict:
     agressividade = extrair_agressividade(texto)
     if agressividade:
         resultado["agressividade"] = agressividade
+    else:
+        print(f"  [REVISAR] {nome_cientifico}: temperamento ausente ou não reconhecido no Seriously Fish, "
+              f"usando o padrão {AGRESSIVIDADE_PADRAO}.")
     grupo = extrair_quantidade_minima_grupo_sf(texto)
     if grupo:
         resultado["quantidadeMinimaGrupo"] = grupo
@@ -294,6 +311,18 @@ def login(sessao: requests.Session, email: str, senha: str) -> str:
     if token.startswith('"') and token.endswith('"'):
         token = token[1:-1]
     return token
+
+
+def especie_ja_cadastrada(sessao: requests.Session, token: str, nome_cientifico: str) -> bool:
+    """Evita duplicar o catálogo quando o script é rodado mais de uma vez."""
+    resp = sessao.get(
+        f"{BASE_URL}/animal/nome-cientifico/{nome_cientifico}",
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=15,
+    )
+    if resp.status_code != 200:
+        return False
+    return any(a.get("nomeCientifico", "").lower() == nome_cientifico.lower() for a in resp.json())
 
 
 def cadastrar_animal(sessao: requests.Session, token: str, dados: dict) -> bool:
@@ -316,19 +345,7 @@ def main():
         print("Defina as variáveis de ambiente ADMIN_EMAIL e ADMIN_SENHA antes de rodar.")
         return
 
-    print("Buscando dados no FishBase...")
-    especies_coletadas = []
-    for nome in SPECIES_LIST:
-        dados = buscar_especie(nome)
-        if dados:
-            especies_coletadas.append(dados)
-        time.sleep(PAUSA_ENTRE_REQUISICOES_SEGUNDOS)
-
-    if not especies_coletadas:
-        print("Nenhuma espécie coletada com sucesso. Encerrando.")
-        return
-
-    print(f"\n{len(especies_coletadas)} espécie(s) coletada(s). Autenticando na API...")
+    print("Autenticando na API...")
     sessao = requests.Session()
     try:
         token = login(sessao, admin_email, admin_senha)
@@ -336,7 +353,22 @@ def main():
         print(f"Falha no login: {e}")
         return
 
-    print("Cadastrando no AquaCare...")
+    print("Buscando dados no FishBase e no Seriously Fish...")
+    especies_coletadas = []
+    for nome in SPECIES_LIST:
+        if especie_ja_cadastrada(sessao, token, nome):
+            print(f"  [PULADO] {nome} já existe no catálogo.")
+            continue
+        dados = buscar_especie(nome)
+        if dados:
+            especies_coletadas.append(dados)
+        time.sleep(PAUSA_ENTRE_REQUISICOES_SEGUNDOS)
+
+    if not especies_coletadas:
+        print("Nenhuma espécie nova para cadastrar. Encerrando.")
+        return
+
+    print(f"\n{len(especies_coletadas)} espécie(s) coletada(s). Cadastrando no AquaCare...")
     sucesso = 0
     for dados in especies_coletadas:
         if cadastrar_animal(sessao, token, dados):

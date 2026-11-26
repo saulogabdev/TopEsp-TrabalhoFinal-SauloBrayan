@@ -35,6 +35,7 @@ import br.edu.ifpr.aquacare.enums.TipoAgua;
 import br.edu.ifpr.aquacare.enums.TipoEquipamento;
 import br.edu.ifpr.aquacare.repository.AnimalAquarioRepository;
 import br.edu.ifpr.aquacare.repository.AnimalRepository;
+import br.edu.ifpr.aquacare.repository.EquipamentoRepository;
 import br.edu.ifpr.aquacare.repository.PlantaAquarioRepository;
 import br.edu.ifpr.aquacare.repository.RegistroParametroRepository;
 import br.edu.ifpr.aquacare.service.AnaliseParametroService;
@@ -61,6 +62,7 @@ class CenariosDeUsoTest {
     private PlantaAquarioRepository plantaAquarioRepo;
     private RegistroParametroRepository registroRepo;
     private AnimalRepository animalRepo;
+    private EquipamentoRepository equipamentoRepo;
     private AquarioService aquarioServico;
 
     private ToxicidadeService toxicidade;
@@ -78,13 +80,15 @@ class CenariosDeUsoTest {
         plantaAquarioRepo = mock(PlantaAquarioRepository.class);
         registroRepo = mock(RegistroParametroRepository.class);
         animalRepo = mock(AnimalRepository.class);
+        equipamentoRepo = mock(EquipamentoRepository.class);
         aquarioServico = mock(AquarioService.class);
 
         toxicidade = new ToxicidadeService();
         compatibilidade = new CompatibilidadeService(animalAquarioRepo, plantaAquarioRepo);
         analise = new AnaliseParametroService(animalAquarioRepo, toxicidade);
-        diagnostico = new DiagnosticoService(registroRepo, animalAquarioRepo, analise, compatibilidade, aquarioServico);
-        recomendacao = new RecomendacaoService(animalAquarioRepo, animalRepo, compatibilidade);
+        diagnostico = new DiagnosticoService(registroRepo, animalAquarioRepo, analise, compatibilidade, aquarioServico,
+                plantaAquarioRepo, equipamentoRepo);
+        recomendacao = new RecomendacaoService(animalAquarioRepo, animalRepo, compatibilidade, aquarioServico);
         dimensionamento = new DimensionamentoService();
 
         aquarioDoce = aquario(TipoAgua.DOCE, 100f);
@@ -93,6 +97,7 @@ class CenariosDeUsoTest {
         when(plantaAquarioRepo.findByAquarioId(ID_AQUARIO)).thenReturn(List.of());
         when(animalAquarioRepo.findByAquarioId(ID_AQUARIO)).thenReturn(List.of());
         when(aquarioServico.buscarPorId(ID_AQUARIO)).thenReturn(aquarioDoce);
+        when(equipamentoRepo.findByAquarioId(ID_AQUARIO)).thenReturn(List.of());
     }
 
     // ---------------------------------------------------------------- utilitários
@@ -406,10 +411,14 @@ class CenariosDeUsoTest {
     @Test @Order(41)
     void r2_especiesRecomendadas() {
         Animal residente = pacifico("Residente", 6.0f, 7.5f, 22f, 28f, RegiaoNado.MEIO, 4f);
+        residente.setIdAnimal(1);
         aquarioCom(noAquario(residente, 1));
         Animal ok = pacifico("Candidata 1", 6.5f, 7.5f, 24f, 28f, RegiaoNado.FUNDO, 5f);
+        ok.setIdAnimal(2);
         Animal phRuim = pacifico("Candidata 2", 7.8f, 8.5f, 24f, 28f, RegiaoNado.FUNDO, 5f);
+        phRuim.setIdAnimal(3);
         Animal predador = pacifico("Candidata 3", 6.5f, 7.5f, 24f, 28f, RegiaoNado.FUNDO, 15f);
+        predador.setIdAnimal(4);
         when(animalRepo.findAll()).thenReturn(List.of(ok, phRuim, predador));
         List<Animal> sugeridas = recomendacao.sugerirEspecies(ID_AQUARIO);
         String obtido = String.join(", ", sugeridas.stream().map(Animal::getNomePopular).toList());
