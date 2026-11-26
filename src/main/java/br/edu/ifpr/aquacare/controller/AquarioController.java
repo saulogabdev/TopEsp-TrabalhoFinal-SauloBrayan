@@ -42,11 +42,13 @@ public class AquarioController {
         this.recomendacaoService = recomendacaoService;
     }
 
-    public record DadosRequest(String nome, float litragem, TipoAgua tipoAgua, NivelPlanta nivelPlanta, boolean isCiclado, boolean injecaoCO2){}
+    public record DadosRequest(String nome, float litragem, TipoAgua tipoAgua, NivelPlanta nivelPlantas, boolean isCiclado, boolean injecaoCO2){}
 
-    public record AquarioResponse(int id, String nome, float litragem, TipoAgua tipoAgua, NivelPlanta nivelPlantas, LocalDateTime dataMontagem, boolean isCiclado, boolean injecaoCO2){
+    public record AquarioResponse(int id, String nome, float litragem, TipoAgua tipoAgua, NivelPlanta nivelPlantas, LocalDateTime dataMontagem, boolean isCiclado, boolean injecaoCO2, boolean emCiclagem, int diasMontagem){
         public static AquarioResponse from(Aquario aquario){
-            return new AquarioResponse(aquario.getId(), aquario.getNome(), aquario.getLitragem(), aquario.getTipoAgua(), aquario.getNivelPlantas(), aquario.getDataMontagem(), aquario.isCiclado(), aquario.isInjecaoCO2());
+            int dias = (int) java.time.temporal.ChronoUnit.DAYS.between(aquario.getDataMontagem(), LocalDateTime.now());
+            boolean emCiclagem = !aquario.isCiclado() && dias < 30;
+            return new AquarioResponse(aquario.getId(), aquario.getNome(), aquario.getLitragem(), aquario.getTipoAgua(), aquario.getNivelPlantas(), aquario.getDataMontagem(), aquario.isCiclado(), aquario.isInjecaoCO2(), emCiclagem, dias);
     }
 }
 
@@ -59,7 +61,7 @@ public class AquarioController {
         aquario.setUsuario(usuario);
         aquario.setLitragem(dados.litragem());
         aquario.setTipoAgua(dados.tipoAgua());
-        aquario.setNivelPlantas(dados.nivelPlanta());
+        aquario.setNivelPlantas(dados.nivelPlantas());
         aquario.setCiclado(dados.isCiclado());
         aquario.setInjecaoCO2(dados.injecaoCO2());
 
@@ -96,7 +98,7 @@ public class AquarioController {
         aquario.setNome(dados.nome());
         aquario.setLitragem(dados.litragem());
         aquario.setTipoAgua(dados.tipoAgua());
-        aquario.setNivelPlantas(dados.nivelPlanta());
+        aquario.setNivelPlantas(dados.nivelPlantas());
         aquario.setCiclado(dados.isCiclado());
         aquario.setInjecaoCO2(dados.injecaoCO2());
 
