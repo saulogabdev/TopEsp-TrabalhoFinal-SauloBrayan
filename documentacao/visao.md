@@ -2,26 +2,46 @@
 
 ## O que é o AquaCare
 
-O AquaCare é um aplicativo para gerenciamento e análise de aquários, feito para ajudar aquaristas, principalmente iniciantes, a manterem seus aquários saudáveis sem precisar entender a fundo de química da água.
+O AquaCare é um aplicativo para gerenciamento e análise de aquários. Ele foi feito para ajudar aquaristas, principalmente iniciantes, a manterem seus aquários saudáveis sem precisar entender a fundo de química da água.
 
-A ideia central é simples: o usuário mede parâmetros da água (pH, temperatura, amônia, etc.) usando kits de teste comuns, comprados em qualquer loja de aquarismo, e registra esses valores no app. O AquaCare então analisa esses dados automaticamente, cruzando-os com as necessidades biológicas dos animais e plantas cadastrados naquele aquário, e devolve um diagnóstico: se está tudo certo, o que está fora do ideal, e o que fazer a respeito.
+A ideia central é simples. O usuário mede os parâmetros da água (pH, temperatura, amônia etc.) com kits de teste comuns, vendidos em qualquer loja de aquarismo, e registra esses valores no app. O AquaCare analisa esses dados automaticamente e cruza com as necessidades das espécies cadastradas naquele aquário. No fim, ele devolve um diagnóstico: se está tudo certo, o que está fora do ideal e o que fazer.
+
+O sistema tem duas partes:
+
+- **App** (React Native + TypeScript + Expo): a tela que o usuário usa no celular.
+- **Backend** (Java + Spring Boot + MySQL): a API que guarda os dados e faz os cálculos e as análises.
 
 ## Qual problema ele resolve
 
-Cuidar de um aquário parece simples, mas na prática envolve manter vários fatores em equilíbrio ao mesmo tempo, pH, temperatura, níveis de amônia e nitrito, compatibilidade entre as espécies, tamanho adequado dos equipamentos, etc. Um iniciante geralmente não sabe interpretar esses números nem sabe se duas espécies podem conviver bem no mesmo aquário. Isso leva a erros de manejo que, no pior caso, matam os animais.
+Cuidar de um aquário parece simples. Na prática, é preciso manter vários fatores em equilíbrio ao mesmo tempo: pH, temperatura, amônia, nitrito, compatibilidade entre as espécies, tamanho certo dos equipamentos etc. Um iniciante geralmente não sabe interpretar esses números. Ele também não sabe se duas espécies podem viver juntas no mesmo aquário. Isso leva a erros de manejo que, no pior caso, matam os animais.
 
-Os aplicativos que já existem no mercado (como Acuaryo, Diário do Aquário e AquaPeixe) só servem para guardar os dados registrados — eles não cruzam essas informações com o que cada espécie realmente precisa. O AquaCare se diferencia justamente por fazer essa análise: ele não é só um caderno digital, é uma ferramenta que interpreta os dados e avisa o usuário quando algo está errado.
+Os aplicativos que já existem (como Acuaryo, Diário do Aquário e AquaPeixe) só guardam os dados registrados. Eles não cruzam essas informações com o que cada espécie precisa. O AquaCare se diferencia justamente por fazer essa análise: ele não é só um caderno digital, é uma ferramenta que interpreta os dados e avisa o usuário quando algo está errado.
 
-## O que o app faz, na prática
+## O que o sistema faz, na prática
 
-- O usuário cadastra seus aquários e informa quais peixes e plantas tem em cada um.
-- O usuário registra as medições da água periodicamente (pH, temperatura, amônia e, opcionalmente, outros parâmetros).
-- O app analisa se os parâmetros inseridos são adequados para as espécies cadastradas naquele aquário
-- O app calcula automaticamente o quanto da amônia presente é realmente tóxica (isso depende do pH e da temperatura da água) e avisa se o nível está perigoso.
-- O app verifica se as espécies cadastradas no mesmo aquário são compatíveis entre si, tanto em termos de água quanto de comportamento (por exemplo, se uma é agressiva ou territorial).
-- O app recomenda o dimensionamento correto de filtro, aquecedor e iluminação, de acordo com o tamanho do aquário.
-- O usuário pode ver o histórico de medições em gráficos, consultar uma enciclopédia de espécies e configurar lembretes de manutenção (como trocas de água), recebendo notificações no celular.
+- O usuário cadastra seus aquários, de **água doce** ou **marinha**, e informa quais peixes e plantas tem em cada um.
+- O usuário registra as medições da água. pH, temperatura e amônia são obrigatórios. Nitrito, nitrato, gH, kH, CO2, salinidade, cálcio e magnésio são opcionais (no aquário marinho, a salinidade é obrigatória).
+- O sistema compara os parâmetros com a faixa que cada espécie do aquário tolera e gera alertas com uma ação recomendada.
+- O sistema calcula quanto da amônia é realmente tóxica (NH3). Esse valor depende do pH e da temperatura, e da salinidade no aquário marinho.
+- O sistema verifica se as espécies do aquário são compatíveis entre si, tanto pela água quanto pelo comportamento (agressividade, territorialismo e risco de predação).
+- O sistema classifica o estado do aquário em **SAUDAVEL**, **ATENCAO** ou **CRITICO**.
+- O sistema verifica se o filtro, o termostato e a iluminação cadastrados têm o tamanho certo para a litragem do aquário.
+- O sistema sugere a faixa ideal de pH e temperatura para o aquário e as espécies que combinam com ele.
+- O usuário pode criar lembretes de manutenção (como trocas de água) e receber notificação push no celular.
+- O usuário pode consultar uma enciclopédia de espécies. Só o administrador cadastra e edita as espécies do catálogo.
+
+> **Situação atual:** a maior parte dessas funções já está pronta no backend. O app ainda está no começo: ele tem login, lista de aquários e o formulário de registro de parâmetros. O status de cada função está em [requisitos.md](requisitos.md).
 
 ## Para quem é
 
-O foco principal são aquaristas iniciantes, que ainda não têm experiência suficiente para interpretar sozinhos os parâmetros da água ou avaliar se as espécies que escolheram combinam entre si. O app funciona como um "apoio à decisão": ele não substitui o julgamento do usuário, mas dá informação suficiente para que ele tome decisões melhores sobre o manejo do aquário.
+O foco principal são **aquaristas iniciantes**, que ainda não têm experiência para interpretar sozinhos os parâmetros da água ou avaliar se as espécies que escolheram combinam entre si.
+
+Também existe o papel de **administrador**, que mantém o catálogo de animais e plantas usado pela enciclopédia e pelas análises.
+
+## Proposta de valor
+
+O app funciona como um **apoio à decisão**. Ele não substitui o julgamento do usuário, mas dá informação suficiente para que ele tome decisões melhores sobre o manejo do aquário:
+
+- transforma números soltos em alertas claros, cada um com uma ação recomendada;
+- leva em conta as espécies daquele aquário, e não uma tabela genérica;
+- avisa antes que o problema fique grave, com diagnóstico e lembretes.
