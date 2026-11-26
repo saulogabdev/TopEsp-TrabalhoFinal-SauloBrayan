@@ -86,7 +86,7 @@ Repositório: [aquacare-backend](https://github.com/Brayan-Alves/aquacare-backen
 | Repository | `repository/` | Acesso ao banco com Spring Data JPA (`findByAquarioId` etc.). | Entidade + `Repository` |
 | Entity | `entity/` | Classes mapeadas para as tabelas do banco (JPA + Lombok). | Nome da entidade, sem sufixo |
 
-Pastas de apoio: `enums/` (TipoAgua, Severidade, EstadoAquario, Role etc.), `config/` (`SecurityConfig`), `security/` (`JwtAuthFilter`, `TokenService`) e `exception/` (`GlobalExceptionHandler`, que transforma erros em 400 e 404).
+Pastas de apoio: `enums/` (TipoAgua, Severidade, EstadoAquario, Role etc.), `config/` (`SecurityConfig`), `security/` (`JwtAuthFilter`, `TokenService`) e `exception/` (`GlobalExceptionHandler`, que transforma erros em 400, 404 e 409, sem mostrar o stack trace).
 
 ### Padrão Entidade + sufixo
 

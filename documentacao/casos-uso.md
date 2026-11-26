@@ -83,11 +83,12 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 1. O usuário acessa a tela de perfil.
 2. O sistema mostra nome, e-mail, data de cadastro e papel.
 3. O usuário altera nome e e-mail e confirma, ou escolhe excluir a conta.
-4. O sistema salva a alteração ou exclui a conta.
+4. O sistema salva a alteração e devolve um **token novo**, que o app deve guardar no lugar do antigo (o token é ligado ao e-mail). Se o usuário escolheu excluir, o sistema apaga a conta junto com os aquários, lembretes e celulares cadastrados (RN20).
 
 **Fluxos alternativos e exceções:**
 - Tentar alterar ou excluir a conta de outra pessoa: "Você só pode alterar/excluir sua conta!" (403).
 - Nome vazio ou e-mail inválido: o sistema recusa (400).
+- O novo e-mail já é de outra conta: o sistema mostra "E-mail já cadastrado." (400).
 
 ---
 
@@ -139,6 +140,7 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 4. O sistema salva os dados.
 
 **Fluxos alternativos e exceções:**
+- Trocar o tipo de água (DOCE ↔ MARINHO) de um aquário que já tem animais ou plantas: o sistema recusa com "Não é possível alterar o tipo de água de um aquário que já possui espécies associadas." (400) (RN17).
 - Aquário de outro usuário: acesso negado (403).
 
 ---
@@ -153,7 +155,7 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 1. O usuário escolhe o aquário e toca em "Excluir".
 2. O sistema pede confirmação.
 3. O usuário confirma.
-4. O sistema exclui o aquário.
+4. O sistema exclui o aquário e, junto com ele, os equipamentos, animais, plantas, registros e lembretes desse aquário (RN20).
 
 **Fluxos alternativos e exceções:**
 - O usuário cancela: nada muda.
@@ -171,13 +173,16 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 1. O usuário escolhe o aquário e toca em "Adicionar animal".
 2. O usuário escolhe o animal no catálogo e informa a quantidade.
 3. O usuário confirma.
-4. O sistema salva a associação.
-5. O sistema devolve a lista de alertas da associação (hoje, só o alerta de ciclagem).
+4. O sistema confere se o animal é do mesmo tipo de água do aquário (RN17).
+5. O sistema salva a associação.
+6. O sistema devolve a lista de alertas da associação (hoje, só o alerta de ciclagem).
 
 **Fluxos alternativos e exceções:**
+- Animal de água doce em aquário marinho: o cadastro **é bloqueado** com "<animal> é uma espécie de água doce e não pode ser adicionada a um aquário marinho." (400).
+- Animal de água salgada em aquário de água doce: o cadastro **é bloqueado** com "<animal> é uma espécie de água salgada e não pode ser adicionada a um aquário de água doce." (400).
 - O animal já está no aquário: o sistema soma a quantidade nova à existente (RN14).
 - Aquário não ciclado com menos de 30 dias: o cadastro é feito, mas volta um alerta ATENCAO de ciclagem (RN11).
-- O animal é incompatível com outro animal do aquário: o cadastro **não é bloqueado**. A incompatibilidade aparece como alerta ATENCAO no diagnóstico (UC-19 e RN05).
+- O animal é incompatível com outro animal ou com uma planta do aquário: o cadastro **não é bloqueado**. A incompatibilidade aparece como alerta ATENCAO no diagnóstico (UC-14, UC-19, RN05 e RN06).
 - Aquário de outro usuário: acesso negado (403).
 
 ---
@@ -192,11 +197,13 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 1. O usuário escolhe o aquário e toca em "Adicionar planta".
 2. O usuário escolhe a planta no catálogo e informa a quantidade.
 3. O usuário confirma.
-4. O sistema verifica a compatibilidade da planta (RN06).
+4. O sistema confere se o aquário é de água doce (RN17).
 5. O sistema salva a associação.
 
 **Fluxos alternativos e exceções:**
-- A faixa de pH ou de temperatura da planta não se cruza com a de algum animal ou planta do aquário: o cadastro **é bloqueado** e o sistema mostra a mensagem "<planta> é incompatível com <espécie>: faixas de pH ou temperatura não se sobrepõem." (400).
+- Aquário marinho: o cadastro **é bloqueado** com "As plantas do catálogo são de água doce e não podem ser adicionadas a um aquário marinho." (400).
+- A planta já está no aquário: o sistema soma a quantidade nova à existente (RN14).
+- A faixa de pH ou de temperatura da planta não se cruza com a de algum animal ou planta do aquário: o cadastro **não é bloqueado**. A incompatibilidade aparece como alerta ATENCAO no diagnóstico (UC-14, UC-19 e RN06).
 - Aquário de outro usuário: acesso negado (403).
 
 ---
@@ -252,6 +259,8 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Fluxos alternativos e exceções:**
 - Usuário com papel USER tenta escrever no catálogo: acesso negado (403).
+- Cadastrar um animal (ou uma planta) com nome científico que já existe: "Já existe uma espécie cadastrada com esse nome científico." (400).
+- Excluir uma espécie que está em algum aquário: "Esta espécie está associada a aquários e não pode ser excluída." (400).
 - Espécie não encontrada: 404.
 
 ---
@@ -260,7 +269,9 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Ator:** Sistema
 **Pré-condição:** O aquário deve ter espécies associadas.
-**Situação:** Parcial. Pronto no backend (`CompatibilidadeService`). Sem tela no app.
+**Situação:** Parcial. Pronto no backend (`CompatibilidadeService` e `DiagnosticoService`). Sem tela no app.
+
+A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de animal nem de planta. Ela sempre aparece como alerta ATENCAO no diagnóstico. O único bloqueio na hora de associar é o tipo de água (RN17).
 
 **Fluxo principal (animais):**
 1. Durante o diagnóstico (UC-19), o sistema pega todos os animais do aquário.
@@ -268,11 +279,12 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 3. Para cada par incompatível, o sistema cria um alerta ATENCAO: "<A> pode ser incompatível com <B>.", com a recomendação de observar os animais e separá-los se houver estresse.
 
 **Fluxo principal (plantas):**
-1. Ao associar uma planta (UC-10), o sistema compara as faixas de pH e temperatura dela com as dos animais e plantas do aquário.
-2. Se alguma faixa não se cruzar, o cadastro é bloqueado (400).
+1. Durante o diagnóstico (UC-19), o sistema pega todas as plantas do aquário.
+2. O sistema compara as faixas de pH e temperatura de cada planta com as de cada animal e de cada outra planta (RN06).
+3. Para cada par sem faixa em comum, o sistema cria um alerta ATENCAO: "<planta> e <espécie> não têm faixa de pH ou temperatura em comum.", com a recomendação de manter a água na faixa da espécie mais sensível ou trocar a planta.
 
 **Fluxos alternativos e exceções:**
-- O aquário tem só um animal, ou só animais da mesma espécie: não há par para comparar e nenhum alerta é criado.
+- O aquário tem só uma espécie, ou só animais da mesma espécie: não há par para comparar e nenhum alerta é criado.
 
 ---
 
@@ -305,9 +317,9 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 **Fluxo principal:**
 1. O usuário abre o histórico (UC-17) e escolhe um registro.
 2. O usuário altera os valores e confirma, ou toca em "Excluir" e confirma.
-3. O sistema salva a alteração (a data e a hora do registro passam a ser as da edição) ou exclui o registro.
-
-Observação: ao editar, o sistema **não refaz a análise**. Os alertas salvos no histórico continuam sendo os do cadastro original.
+3. Se foi edição, o sistema salva os novos valores, **mantendo a data e a hora originais** do registro.
+4. O sistema **refaz a análise** (UC-18), troca os alertas antigos do registro pelos novos e devolve a nova lista de alertas.
+5. Se foi exclusão, o sistema apaga o registro e os alertas dele (RN20).
 
 **Fluxos alternativos e exceções:**
 - Aquário marinho e a edição remove a salinidade: o sistema recusa (400).
@@ -336,7 +348,7 @@ Observação: ao editar, o sistema **não refaz a análise**. Os alertas salvos 
 ## UC-18 - Analisar Registro (RF12)
 
 **Ator:** Sistema
-**Pré-condição:** Um registro de parâmetros acabou de ser cadastrado (UC-15).
+**Pré-condição:** Um registro de parâmetros acabou de ser cadastrado (UC-15) ou editado (UC-16).
 **Situação:** Parcial. Pronto no backend (`AnaliseParametroService`). O app ainda não mostra os alertas.
 
 **Fluxo principal:**
@@ -370,12 +382,16 @@ Observação: ao editar, o sistema **não refaz a análise**. Os alertas salvos 
 4. O sistema analisa esse registro contra as espécies do aquário (mesmas regras do UC-18).
 5. O sistema confere o grupo mínimo de cada espécie (RN12).
 6. O sistema confere a compatibilidade entre os animais (UC-14). Cada par incompatível gera um alerta ATENCAO.
-7. O sistema confere a ciclagem do aquário (RN11).
-8. O sistema classifica o estado (RN08):
+7. O sistema confere as plantas (RN06 e RN18). Cada caso gera um alerta ATENCAO:
+   - planta sem faixa de pH ou temperatura em comum com um animal ou com outra planta;
+   - planta que precisa de mais luz do que as luminárias do aquário oferecem;
+   - planta que precisa de CO2 em aquário sem injeção de CO2.
+8. O sistema confere a ciclagem do aquário (RN11).
+9. O sistema classifica o estado (RN08):
    - **SAUDAVEL:** nenhum alerta.
    - **ATENCAO:** há alertas, mas nenhum crítico.
    - **CRITICO:** há pelo menos um alerta crítico.
-9. O sistema devolve o estado e a lista de alertas, cada um com a recomendação.
+10. O sistema devolve o estado e a lista de alertas, cada um com a recomendação.
 
 **Fluxos alternativos e exceções:**
 - **Aquário marinho sem salinidade:** o registro sem salinidade é recusado no cadastro (UC-15). Por isso, ele nunca chega a entrar no diagnóstico.
@@ -401,6 +417,7 @@ Observação: ao editar, o sistema **não refaz a análise**. Os alertas salvos 
 
 **Fluxos alternativos e exceções:**
 - O aquário não tem animais: "Aquário não possui animais associados para calcular parâmetros ideais." (400).
+- Os animais não têm uma faixa de pH ou temperatura em comum: "As espécies deste aquário não têm uma faixa de pH ou temperatura em comum. Consulte os alertas de compatibilidade no diagnóstico." (400).
 - Aquário de outro usuário: acesso negado (403).
 
 ---
@@ -413,15 +430,14 @@ Observação: ao editar, o sistema **não refaz a análise**. Os alertas salvos 
 
 **Fluxo principal:**
 1. O usuário escolhe o aquário e pede espécies recomendadas.
-2. O sistema percorre todos os animais do catálogo.
-3. Para cada um, o sistema verifica se ele seria compatível com os animais e plantas que já estão no aquário (RN16).
-4. O sistema mostra a lista dos animais compatíveis.
+2. O sistema percorre os animais do catálogo que são do mesmo tipo de água do aquário (DOCE ou MARINHO).
+3. O sistema tira os animais que já estão no aquário.
+4. Para cada animal que sobrou, o sistema verifica se ele é compatível com todos os animais e plantas do aquário (RN16).
+5. O sistema mostra a lista dos animais compatíveis.
 
 **Fluxos alternativos e exceções:**
-- O aquário está vazio: todos os animais do catálogo aparecem.
+- O aquário está vazio: aparecem todos os animais do catálogo com o mesmo tipo de água.
 - Nenhum animal compatível: a lista volta vazia.
-
-Observação: a recomendação não filtra pelo tipo de água do aquário (DOCE ou MARINHO) e pode incluir espécies que já estão no aquário.
 - Aquário de outro usuário: acesso negado (403).
 
 ---

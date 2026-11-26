@@ -19,11 +19,12 @@ Os aplicativos que já existem (como Acuaryo, Diário do Aquário e AquaPeixe) s
 
 ## O que o sistema faz, na prática
 
-- O usuário cadastra seus aquários, de **água doce** ou **marinha**, e informa quais peixes e plantas tem em cada um.
+- O usuário cadastra seus aquários, de **água doce** ou **marinha**, e informa quais peixes e plantas tem em cada um. O sistema não deixa colocar espécie de água doce em aquário marinho, nem o contrário.
 - O usuário registra as medições da água. pH, temperatura e amônia são obrigatórios. Nitrito, nitrato, gH, kH, CO2, salinidade, cálcio e magnésio são opcionais (no aquário marinho, a salinidade é obrigatória).
 - O sistema compara os parâmetros com a faixa que cada espécie do aquário tolera e gera alertas com uma ação recomendada.
 - O sistema calcula quanto da amônia é realmente tóxica (NH3). Esse valor depende do pH e da temperatura, e da salinidade no aquário marinho.
-- O sistema verifica se as espécies do aquário são compatíveis entre si, tanto pela água quanto pelo comportamento (agressividade, territorialismo e risco de predação).
+- O sistema verifica se as espécies do aquário são compatíveis entre si, tanto pela água quanto pelo comportamento (agressividade, territorialismo e risco de predação). A incompatibilidade não impede o cadastro, mas aparece como alerta no diagnóstico.
+- O sistema verifica se as plantas recebem luz suficiente e se têm o CO2 de que precisam.
 - O sistema classifica o estado do aquário em **SAUDAVEL**, **ATENCAO** ou **CRITICO**.
 - O sistema verifica se o filtro, o termostato e a iluminação cadastrados têm o tamanho certo para a litragem do aquário.
 - O sistema sugere a faixa ideal de pH e temperatura para o aquário e as espécies que combinam com ele.
