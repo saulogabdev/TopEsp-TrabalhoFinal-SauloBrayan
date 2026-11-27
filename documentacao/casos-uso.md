@@ -4,13 +4,15 @@
 
 - **Aquarista:** usuário comum (papel USER). Cuida dos próprios aquários.
 - **Administrador:** usuário com papel ADMIN. Mantém o catálogo de animais e plantas.
-- **Sistema:** o backend, quando faz uma ação sozinho (análise, diagnóstico, notificação).
+- **Sistema:** o backend ou o app, quando fazem uma ação sozinhos (análise, diagnóstico, notificação).
 
 ## Regras que valem para todos os casos de uso
 
 - Menos cadastro, login, recuperar senha e redefinir senha, todo caso de uso exige estar logado. Sem token JWT válido, a API responde **401**.
 - Quando o caso de uso mexe em um recurso (aquário, registro, equipamento, lembrete etc.), o sistema confere se ele é do usuário logado. Se não for, a API responde **403 (acesso negado)**.
 - Se o recurso não existir, a API responde **404**. Se uma regra de negócio for violada, responde **400** com a mensagem do erro.
+- No app, se a API responder 401 ou 403, o app sai da conta e mostra "Sua sessão expirou. Entre novamente.". Sem internet, mostra "Não foi possível conectar ao servidor. Verifique sua internet e tente de novo.".
+- No app, quase tudo depende do **aquário selecionado** no Dashboard. Sem aquário selecionado, as abas pedem para escolher um.
 - As regras citadas como **RNxx** estão em [requisitos.md](requisitos.md).
 
 Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no app e no backend.
@@ -21,16 +23,20 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Ator:** Aquarista
 **Pré-condição:** Não pode existir outro usuário com o mesmo e-mail.
-**Situação:** Parcial. Pronto no backend (`POST /usuarios/cadastrar`). O app ainda não tem tela de cadastro.
+**Situação:** Implementado. Tela `cadastro.tsx` + `POST /usuarios/cadastrar`.
 
 **Fluxo principal:**
-1. O usuário acessa a tela de cadastro.
-2. O usuário informa nome, e-mail e senha.
-3. O usuário confirma.
-4. O sistema valida os dados, salva a senha com hash BCrypt e cria a conta com o papel USER.
+1. Na tela de login, o usuário toca em "Não tem conta? Criar conta".
+2. O usuário informa nome, e-mail, senha e a confirmação da senha.
+3. O usuário toca em "Criar conta".
+4. O sistema salva a senha com hash BCrypt e cria a conta com o papel USER.
+5. O app já entra na conta e abre as abas principais.
 
 **Fluxos alternativos e exceções:**
-- Campo vazio ou e-mail em formato inválido: o sistema recusa (400).
+- Campo vazio: o app mostra "Preencha nome, e-mail e senha.".
+- E-mail em formato inválido: o app mostra "Informe um e-mail válido.".
+- Senha com menos de 6 caracteres: o app mostra "A senha precisa ter pelo menos 6 caracteres.". Essa regra existe só no app.
+- Senha e confirmação diferentes: o app mostra "As senhas não conferem.".
 - E-mail já cadastrado: o sistema mostra "E-mail já cadastrado." (400).
 
 ---
@@ -50,7 +56,8 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 **Fluxos alternativos e exceções:**
 - E-mail ou senha errados: o app mostra "E-mail ou senha inválidos.".
 - O usuário já tem um token salvo: o app abre direto nas abas, sem pedir login.
-- Sair: na aba Perfil, o botão "Sair" apaga o token e volta para o login.
+- A sessão expirou: o app volta para o login e mostra "Sua sessão expirou. Entre novamente.".
+- Sair: o botão "Sair da conta" (aba Perfil) ou o ícone de saída no cabeçalho apaga o token, cancela as notificações agendadas e volta para o login.
 
 ---
 
@@ -58,18 +65,23 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Ator:** Aquarista
 **Pré-condição:** O usuário deve ter um e-mail cadastrado.
-**Situação:** Parcial. Pronto no backend (`/usuarios/recuperar-senha` e `/usuarios/redefinir-senha`). Sem tela no app.
+**Situação:** Implementado. Tela `recuperar-senha.tsx` + `/usuarios/recuperar-senha` e `/usuarios/redefinir-senha`.
 
 **Fluxo principal:**
-1. O usuário informa o e-mail.
-2. O sistema gera um código e envia por e-mail. O código vale por 30 minutos.
-3. O usuário informa o código e a nova senha.
-4. O sistema troca a senha e marca o código como usado.
+1. Na tela de login, o usuário toca em "Esqueci minha senha".
+2. O usuário informa o e-mail e toca em "Enviar código".
+3. O sistema gera um código e envia por e-mail. O código vale por 30 minutos.
+4. O usuário cola o código, informa a nova senha e a confirmação e toca em "Redefinir senha".
+5. O sistema troca a senha e marca o código como usado.
+6. O app mostra que deu certo e oferece o botão "Ir para o login".
 
 **Fluxos alternativos e exceções:**
+- E-mail em formato inválido: o app mostra "Informe um e-mail válido.".
 - E-mail não cadastrado: o sistema mostra "Email não encontrado." (400).
+- Nova senha com menos de 6 caracteres ou diferente da confirmação: o app avisa e não envia.
 - Código inexistente: o sistema responde 404.
 - Código expirado ou já usado: o sistema mostra "Token foi expirado ou já foi usado." (400).
+- O usuário quer outro código: ele volta para a etapa do e-mail e pede de novo.
 
 ---
 
@@ -77,13 +89,13 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Ator:** Aquarista
 **Pré-condição:** O usuário deve estar logado.
-**Situação:** Parcial. Pronto no backend (`GET /usuarios/me`, `PUT` e `DELETE /usuarios/{id}`). No app, a tela Perfil só tem o botão Sair.
+**Situação:** Parcial. O app só **mostra** os dados. Alterar e excluir a conta existem só no backend (`PUT` e `DELETE /usuarios/{id}`).
 
 **Fluxo principal:**
-1. O usuário acessa a tela de perfil.
-2. O sistema mostra nome, e-mail, data de cadastro e papel.
-3. O usuário altera nome e e-mail e confirma, ou escolhe excluir a conta.
-4. O sistema salva a alteração e devolve um **token novo**, que o app deve guardar no lugar do antigo (o token é ligado ao e-mail). Se o usuário escolheu excluir, o sistema apaga a conta junto com os aquários, lembretes e celulares cadastrados (RN20).
+1. O usuário abre a aba Perfil.
+2. O app busca os dados do usuário (`GET /usuarios/me`) e mostra nome, e-mail, o selo "Administrador" (se for ADMIN), a data de cadastro ("Membro desde") e a quantidade de aquários.
+3. *(Só no backend)* O usuário altera nome e e-mail, ou pede para excluir a conta.
+4. *(Só no backend)* O sistema salva a alteração e devolve um **token novo** (o token é ligado ao e-mail). Na exclusão, apaga a conta junto com os aquários, lembretes e celulares cadastrados (RN20).
 
 **Fluxos alternativos e exceções:**
 - Tentar alterar ou excluir a conta de outra pessoa: "Você só pode alterar/excluir sua conta!" (403).
@@ -96,16 +108,18 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Ator:** Aquarista
 **Pré-condição:** O usuário deve estar logado.
-**Situação:** Parcial. Pronto no backend (`POST /aquarios/cadastrar`). No app, o formulário existe na aba Dashboard, mas o aquário fica **só na memória do app** e não é enviado para a API.
+**Situação:** Implementado. Dashboard (`AquarioForm.tsx`) + `POST /aquarios/cadastrar`.
 
 **Fluxo principal:**
-1. O usuário acessa a aba Dashboard.
-2. O usuário informa nome, litragem e tipo de água (Doce ou Marinho).
-3. O usuário toca em "Adicionar".
-4. O sistema salva o aquário com o nível de plantas, se está ciclado e se tem injeção de CO2. A data de montagem é a data do cadastro.
+1. No card "Meus Aquários" do Dashboard, o usuário toca em "Novo".
+2. O usuário informa nome e litragem, escolhe o tipo de água (Doce ou Marinho) e o nível de plantas (Poucas, Médias ou Muitas), e marca se tem injeção de CO2 e se o aquário já está ciclado.
+3. O usuário toca em "Criar aquário".
+4. O sistema salva o aquário. A data de montagem é a data do cadastro.
+5. O app atualiza a lista e já seleciona o aquário novo.
 
 **Fluxos alternativos e exceções:**
-- Nome vazio ou litragem que não é um número maior que zero: o app não salva.
+- Nome vazio ou litragem que não é um número maior que zero: o app mostra "Informe o nome e a litragem do aquário.".
+- Aquário não marcado como ciclado: ele fica **em ciclagem** por 30 dias (RN11).
 
 ---
 
@@ -113,31 +127,38 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Ator:** Aquarista
 **Pré-condição:** O usuário deve estar logado.
-**Situação:** Implementado (listagem). Aba Dashboard + `GET /aquarios/meus`. O detalhe por id (`GET /aquarios/{id}`) só existe no backend.
+**Situação:** Implementado. Dashboard + `GET /aquarios/meus`.
 
 **Fluxo principal:**
-1. O usuário abre a aba Dashboard.
-2. O app busca os aquários do usuário na API e mostra um card para cada um, com nome, litragem e tipo de água.
+1. O usuário abre o Dashboard.
+2. O app busca os aquários do usuário e mostra um card para cada um, com nome, litragem e tipo de água.
 3. O primeiro aquário já vem selecionado.
-4. O usuário toca em um card. Esse aquário passa a ser o selecionado (borda ciano e ✓) e é usado na aba Parâmetros.
+4. O usuário toca em um card. Esse aquário passa a ser o selecionado (com ✓) e é usado nas abas Parâmetros, Espécies e Lembretes.
+5. Para o aquário selecionado, o Dashboard mostra: um banner com litragem, tipo de água, data de montagem, ciclagem, CO2 e nível de plantas; o diagnóstico (UC-19); as espécies do aquário; os equipamentos (UC-22); o total de peixes e de espécies; e atalhos para "Registrar Parâmetros" e "Ver Catálogo de Espécies".
 
 **Fluxos alternativos e exceções:**
-- O usuário não tem aquários: o app mostra "Você ainda não tem aquários. Cadastre o primeiro!".
+- O usuário não tem aquários: o app mostra "Nenhum aquário criado. Toque em + Novo para criar o primeiro.".
 - Erro na API: o app mostra a mensagem de erro em vermelho.
 
 ---
 
-## UC-07 - Editar Aquário (RF04)
+## UC-07 - Editar Aquário e Encerrar Ciclagem (RF04)
 
 **Ator:** Aquarista
 **Pré-condição:** O usuário deve ter um aquário cadastrado.
-**Situação:** Parcial. Pronto no backend (`PUT /aquarios/{id}`). Sem tela no app.
+**Situação:** Implementado. Dashboard (`ModalEditarAquario.tsx`, `ModalEncerrarCiclagem.tsx`) + `PUT /aquarios/{id}`.
 
 **Fluxo principal:**
-1. O usuário escolhe o aquário e abre a edição.
-2. O usuário altera nome, litragem, tipo de água, nível de plantas, se está ciclado e se tem CO2.
-3. O usuário confirma.
-4. O sistema salva os dados.
+1. No card do aquário, o usuário toca no ícone de editar.
+2. O app abre uma janela com os dados atuais.
+3. O usuário altera nome, litragem, tipo de água, nível de plantas ou injeção de CO2.
+4. O usuário toca em "Salvar alterações".
+5. O sistema salva os dados e o app recarrega o diagnóstico.
+
+**Fluxo alternativo (encerrar ciclagem):**
+1. Se o aquário está em ciclagem, o banner mostra "Em ciclagem · dia X de 30" e um botão para encerrar.
+2. O app abre uma janela que explica o que é a ciclagem e pede para só encerrar se os testes mostrarem amônia e nitrito zerados.
+3. O usuário confirma e o sistema marca o aquário como ciclado.
 
 **Fluxos alternativos e exceções:**
 - Trocar o tipo de água (DOCE ↔ MARINHO) de um aquário que já tem animais ou plantas: o sistema recusa com "Não é possível alterar o tipo de água de um aquário que já possui espécies associadas." (400) (RN17).
@@ -149,12 +170,12 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Ator:** Aquarista
 **Pré-condição:** O usuário deve ter um aquário cadastrado.
-**Situação:** Parcial. Pronto no backend (`DELETE /aquarios/{id}`). Sem tela no app.
+**Situação:** Implementado. Dashboard (`ModalExcluirAquario.tsx`) + `DELETE /aquarios/{id}`.
 
 **Fluxo principal:**
-1. O usuário escolhe o aquário e toca em "Excluir".
-2. O sistema pede confirmação.
-3. O usuário confirma.
+1. No card do aquário, o usuário toca no ícone de lixeira.
+2. O app abre uma janela "Excluir <nome>?", avisa que a ação não pode ser desfeita e lista o que será apagado junto.
+3. O usuário toca em "Excluir aquário".
 4. O sistema exclui o aquário e, junto com ele, os equipamentos, animais, plantas, registros e lembretes desse aquário (RN20).
 
 **Fluxos alternativos e exceções:**
@@ -166,22 +187,22 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 ## UC-09 - Associar Animal ao Aquário (RF05, RF09)
 
 **Ator:** Aquarista
-**Pré-condição:** O usuário deve ter um aquário cadastrado.
-**Situação:** Parcial. Pronto no backend (`POST /animal-aquario/associar`). Sem tela no app.
+**Pré-condição:** O usuário deve ter um aquário selecionado.
+**Situação:** Implementado. Aba Espécies (`EspecieCard.tsx`) + `POST /animal-aquario/associar`.
 
 **Fluxo principal:**
-1. O usuário escolhe o aquário e toca em "Adicionar animal".
-2. O usuário escolhe o animal no catálogo e informa a quantidade.
-3. O usuário confirma.
-4. O sistema confere se o animal é do mesmo tipo de água do aquário (RN17).
-5. O sistema salva a associação.
-6. O sistema devolve a lista de alertas da associação (hoje, só o alerta de ciclagem).
+1. Na aba Espécies (Peixes), o usuário escolhe um animal do catálogo e toca para adicionar.
+2. O usuário informa a quantidade e confirma.
+3. O sistema confere se o animal é do mesmo tipo de água do aquário (RN17).
+4. O sistema salva a associação.
+5. O sistema devolve a lista de alertas da associação (hoje, só o alerta de ciclagem). O app mostra esses alertas logo abaixo do cartão do animal.
 
 **Fluxos alternativos e exceções:**
+- Quantidade que não é um número inteiro maior que zero: o app mostra "Informe uma quantidade inteira maior que zero.".
 - Animal de água doce em aquário marinho: o cadastro **é bloqueado** com "<animal> é uma espécie de água doce e não pode ser adicionada a um aquário marinho." (400).
 - Animal de água salgada em aquário de água doce: o cadastro **é bloqueado** com "<animal> é uma espécie de água salgada e não pode ser adicionada a um aquário de água doce." (400).
 - O animal já está no aquário: o sistema soma a quantidade nova à existente (RN14).
-- Aquário não ciclado com menos de 30 dias: o cadastro é feito, mas volta um alerta ATENCAO de ciclagem (RN11).
+- Aquário em ciclagem: o app mostra um aviso amarelo no topo da aba ("Não é indicado adicionar animais agora"), mas não bloqueia. O cadastro é feito e volta um alerta ATENCAO de ciclagem (RN11).
 - O animal é incompatível com outro animal ou com uma planta do aquário: o cadastro **não é bloqueado**. A incompatibilidade aparece como alerta ATENCAO no diagnóstico (UC-14, UC-19, RN05 e RN06).
 - Aquário de outro usuário: acesso negado (403).
 
@@ -190,17 +211,18 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 ## UC-10 - Associar Planta ao Aquário (RF06, RF09)
 
 **Ator:** Aquarista
-**Pré-condição:** O usuário deve ter um aquário cadastrado.
-**Situação:** Parcial. Pronto no backend (`POST /planta-aquario/associar`). Sem tela no app.
+**Pré-condição:** O usuário deve ter um aquário selecionado.
+**Situação:** Implementado. Aba Espécies (`PlantaCard.tsx`) + `POST /planta-aquario/associar`.
 
 **Fluxo principal:**
-1. O usuário escolhe o aquário e toca em "Adicionar planta".
-2. O usuário escolhe a planta no catálogo e informa a quantidade.
-3. O usuário confirma.
-4. O sistema confere se o aquário é de água doce (RN17).
-5. O sistema salva a associação.
+1. Na aba Espécies (Plantas), o usuário escolhe uma planta do catálogo e toca para adicionar.
+2. O usuário informa a quantidade de mudas e confirma.
+3. O sistema confere se o aquário é de água doce (RN17).
+4. O sistema salva a associação.
+5. O app mostra "✓ Adicionada ao aquário. Confira o diagnóstico no Dashboard.". A API não devolve alertas aqui: a análise das plantas aparece no diagnóstico.
 
 **Fluxos alternativos e exceções:**
+- Quantidade inválida: o app mostra "Informe uma quantidade inteira maior que zero.".
 - Aquário marinho: o cadastro **é bloqueado** com "As plantas do catálogo são de água doce e não podem ser adicionadas a um aquário marinho." (400).
 - A planta já está no aquário: o sistema soma a quantidade nova à existente (RN14).
 - A faixa de pH ou de temperatura da planta não se cruza com a de algum animal ou planta do aquário: o cadastro **não é bloqueado**. A incompatibilidade aparece como alerta ATENCAO no diagnóstico (UC-14, UC-19 e RN06).
@@ -212,15 +234,19 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Ator:** Aquarista
 **Pré-condição:** O aquário deve ter pelo menos um animal ou planta associado.
-**Situação:** Parcial. Pronto no backend (`PUT` e `DELETE` em `/animal-aquario/{id}` e `/planta-aquario/{id}`). Sem tela no app.
+**Situação:** Parcial. **Remover** está implementado no app (Dashboard e aba Espécies) + `DELETE` em `/animal-aquario/{id}` e `/planta-aquario/{id}`. **Alterar a quantidade** existe só no backend (`PUT`).
 
-**Fluxo principal:**
-1. O usuário escolhe o aquário e abre a lista de espécies dele.
-2. O usuário altera a quantidade de uma espécie, ou toca na lixeira para remover.
-3. O usuário confirma.
-4. O sistema salva a nova quantidade ou remove a associação.
+**Fluxo principal (remover):**
+1. No card "Espécies do Aquário" do Dashboard, ou na lista do aquário na aba Espécies, o usuário toca na lixeira da espécie.
+2. O sistema remove a associação.
+3. O app atualiza a lista e, no Dashboard, recarrega o diagnóstico.
+
+**Fluxo alternativo (alterar quantidade, só no backend):**
+1. O usuário informa a nova quantidade da espécie.
+2. O sistema salva a nova quantidade.
 
 **Fluxos alternativos e exceções:**
+- No app, para aumentar a quantidade, o usuário pode adicionar a mesma espécie de novo (a quantidade é somada, RN14). Não há como diminuir sem remover.
 - Associação não encontrada: 404.
 - Associação de aquário de outro usuário: acesso negado (403).
 
@@ -230,17 +256,18 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Ator:** Aquarista, Administrador
 **Pré-condição:** O usuário deve estar logado.
-**Situação:** Parcial. Pronto no backend (`GET` em `/animal` e `/planta`). No app, a aba Espécies existe, mas está vazia.
+**Situação:** Parcial. Implementado no app: catálogo, busca por nome e detalhes (aba Espécies + `GET /animal/listar-todos` e `GET /planta/listar-todos`). Os filtros existem só no backend.
 
 **Fluxo principal:**
-1. O usuário abre a aba Espécies.
-2. O sistema lista os animais e as plantas do catálogo.
-3. O usuário busca por nome popular ou nome científico (basta parte do nome, sem diferenciar maiúsculas), ou filtra (animais por agressividade ou região de nado; plantas por dificuldade ou iluminação).
-4. O usuário toca em uma espécie e vê os detalhes (faixas de pH e temperatura, tamanho médio, comportamento etc.).
+1. O usuário abre a aba Espécies e escolhe Peixes ou Plantas.
+2. O app mostra o catálogo completo.
+3. O usuário digita na busca. O app filtra pelo nome popular ou científico (basta parte do nome, sem diferenciar maiúsculas).
+4. Cada cartão mostra os detalhes da espécie. Nos peixes: nome científico, faixas de pH e temperatura, agressividade, região de nado, tamanho médio e grupo mínimo. Nas plantas: descrição, dificuldade, luz e se precisa de CO2.
 
 **Fluxos alternativos e exceções:**
-- Nenhuma espécie encontrada na busca: o sistema mostra a lista vazia.
-- Espécie não encontrada pelo id: 404.
+- Nenhuma espécie encontrada na busca: o app mostra "Nenhuma espécie encontrada." (ou "Nenhuma planta encontrada.").
+- Nenhum aquário selecionado: o catálogo aparece, mas sem o botão de adicionar.
+- *(Só no backend)* Filtros por agressividade e região de nado (animais) e por dificuldade e iluminação (plantas).
 
 ---
 
@@ -248,7 +275,7 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Ator:** Administrador
 **Pré-condição:** O usuário deve estar logado com o papel ADMIN.
-**Situação:** Parcial. Pronto no backend (`POST`, `PUT` e `DELETE` em `/animal` e `/planta`). Sem tela no app.
+**Situação:** Parcial. Pronto no backend (`POST`, `PUT` e `DELETE` em `/animal` e `/planta`). Sem tela no app: ele só mostra o selo "Administrador" no perfil.
 
 **Fluxo principal:**
 1. O administrador acessa o catálogo.
@@ -269,7 +296,7 @@ Cada caso de uso tem uma linha **Situação**, que diz o que já está pronto no
 
 **Ator:** Sistema
 **Pré-condição:** O aquário deve ter espécies associadas.
-**Situação:** Parcial. Pronto no backend (`CompatibilidadeService` e `DiagnosticoService`). Sem tela no app.
+**Situação:** Implementado. Backend (`CompatibilidadeService` e `DiagnosticoService`). No app, os alertas aparecem no card de diagnóstico do Dashboard.
 
 A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de animal nem de planta. Ela sempre aparece como alerta ATENCAO no diagnóstico. O único bloqueio na hora de associar é o tipo de água (RN17).
 
@@ -291,18 +318,20 @@ A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de an
 ## UC-15 - Registrar Parâmetros (RF10)
 
 **Ator:** Aquarista
-**Pré-condição:** O usuário deve ter um aquário cadastrado e selecionado.
-**Situação:** Parcial. Pronto no backend (`POST /registro/cadastrar`). No app, o formulário existe na aba Parâmetros, mas o registro fica **só na memória do app** e não é enviado para a API.
+**Pré-condição:** O usuário deve ter um aquário selecionado.
+**Situação:** Implementado. Aba Parâmetros (`ModalNovoRegistro.tsx`, `RegistroForm.tsx`) + `POST /registro/cadastrar`.
 
 **Fluxo principal:**
-1. O usuário abre a aba Parâmetros. O app mostra qual aquário está sendo monitorado.
-2. O usuário informa pH, temperatura e amônia (obrigatórios) e, se quiser, nitrito e nitrato. A API também aceita gH, kH, CO2, salinidade, cálcio e magnésio.
-3. O usuário toca em "Salvar".
-4. O sistema salva o registro com a data e a hora atuais.
-5. O sistema analisa o registro (UC-18) e devolve a lista de alertas.
+1. Na aba Parâmetros, o usuário toca em "Novo".
+2. O app abre o painel de registro do aquário selecionado.
+3. O usuário informa pH, temperatura e amônia (obrigatórios) e, se quiser, nitrito, nitrato, gH, kH e CO2. No aquário **marinho**, o painel também mostra salinidade, cálcio e magnésio.
+4. O usuário toca em "Salvar".
+5. O sistema salva o registro com a data e a hora atuais.
+6. O sistema analisa o registro (UC-18) e devolve a lista de alertas.
+7. O app atualiza o histórico, o gráfico e os alertas do último registro.
 
 **Fluxos alternativos e exceções:**
-- Falta pH, temperatura ou amônia, ou o valor não é um número: o app não salva. O app aceita vírgula como separador decimal.
+- Falta pH, temperatura ou amônia: o app mostra "Informe o pH, a temperatura e a amônia.". O app aceita vírgula como separador decimal.
 - Aquário **marinho** sem salinidade: o registro é recusado com a mensagem "Salinidade é obrigatória para o registro de parâmetros em aquários marinhos." (400).
 - Aquário de outro usuário: acesso negado (403).
 
@@ -312,17 +341,18 @@ A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de an
 
 **Ator:** Aquarista
 **Pré-condição:** O aquário deve ter pelo menos um registro.
-**Situação:** Parcial. Pronto no backend (`PUT` e `DELETE /registro/{id}`). Sem tela no app.
+**Situação:** Implementado. Aba Parâmetros (`RegistroCard.tsx`) + `PUT` e `DELETE /registro/{id}`.
 
 **Fluxo principal:**
-1. O usuário abre o histórico (UC-17) e escolhe um registro.
-2. O usuário altera os valores e confirma, ou toca em "Excluir" e confirma.
-3. Se foi edição, o sistema salva os novos valores, **mantendo a data e a hora originais** do registro.
+1. No histórico (UC-17), o usuário toca no ícone de editar ou de lixeira de um registro.
+2. Na edição, o app abre o mesmo painel do UC-15 já preenchido. O usuário altera os valores e toca em "Salvar alterações".
+3. O sistema salva os novos valores, **mantendo a data e a hora originais** do registro.
 4. O sistema **refaz a análise** (UC-18), troca os alertas antigos do registro pelos novos e devolve a nova lista de alertas.
-5. Se foi exclusão, o sistema apaga o registro e os alertas dele (RN20).
+5. Na exclusão, o app pede confirmação no próprio cartão. O usuário confirma e o sistema apaga o registro e os alertas dele (RN20).
 
 **Fluxos alternativos e exceções:**
 - Aquário marinho e a edição remove a salinidade: o sistema recusa (400).
+- O usuário desiste da exclusão: nada muda.
 - Registro de outro usuário: acesso negado (403).
 - Registro não encontrado: 404.
 
@@ -331,16 +361,17 @@ A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de an
 ## UC-17 - Visualizar Histórico de Registros (RF11)
 
 **Ator:** Aquarista
-**Pré-condição:** O usuário deve ter um aquário cadastrado.
-**Situação:** Parcial. Pronto no backend (`GET /registro/aquario/{id}`). No app, a aba Parâmetros só mostra quantos registros foram feitos na sessão.
+**Pré-condição:** O usuário deve ter um aquário selecionado.
+**Situação:** Implementado. Aba Parâmetros + `GET /registro/aquario/{id}`.
 
 **Fluxo principal:**
-1. O usuário escolhe o aquário e abre o histórico.
-2. O sistema busca todos os registros do aquário.
-3. O sistema mostra cada registro com a data, os valores medidos e os alertas que foram gerados naquele registro.
+1. O usuário abre a aba Parâmetros.
+2. O app busca todos os registros do aquário selecionado.
+3. Em "Registros Diários", o app mostra um cartão por registro, do mais novo para o mais antigo, com a data, a quantidade de alertas e os valores de pH, temperatura, amônia, nitrito e nitrato.
+4. Cada valor aparece colorido conforme os alertas do registro: verde (ok), amarelo (atenção), vermelho (crítico) ou cinza (não medido).
 
 **Fluxos alternativos e exceções:**
-- Não há registros: a API devolve uma lista vazia, e a tela deve avisar que não há dados.
+- Não há registros: o app mostra "Nenhum registro ainda. Toque em + Novo para registrar a primeira medição.".
 - Aquário de outro usuário: acesso negado (403).
 
 ---
@@ -349,7 +380,7 @@ A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de an
 
 **Ator:** Sistema
 **Pré-condição:** Um registro de parâmetros acabou de ser cadastrado (UC-15) ou editado (UC-16).
-**Situação:** Parcial. Pronto no backend (`AnaliseParametroService`). O app ainda não mostra os alertas.
+**Situação:** Implementado. Backend (`AnaliseParametroService`). No app, a aba Parâmetros mostra os alertas do último registro.
 
 **Fluxo principal:**
 1. O sistema pega os animais associados ao aquário.
@@ -359,11 +390,12 @@ A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de an
    - Nitrito (se informado) com o limite seguro do animal (RN04). Acima do limite: alerta **ATENCAO**.
 3. Se o aquário é **marinho**, o sistema também confere cálcio (380–450 ppm) e magnésio (1250–1400 ppm), quando informados. Fora da faixa: alerta **ATENCAO** (RN10).
 4. Cada alerta tem o parâmetro, a mensagem, a severidade e uma recomendação de ação.
-5. O sistema salva os alertas junto do registro, para o histórico, e devolve a lista ao usuário.
+5. O sistema salva os alertas junto do registro, para o histórico, e devolve a lista.
+6. O app mostra o card "Alertas do último registro", com a recomendação de cada alerta e um link "Ver diagnóstico do aquário →".
 
 **Fluxos alternativos e exceções:**
 - O aquário não tem animais: o sistema cria o alerta ATENCAO "Cadastre espécies para receber análises.". No aquário marinho, ainda confere cálcio e magnésio.
-- Todos os valores estão dentro do limite: a lista de alertas volta vazia.
+- Todos os valores estão dentro do limite: a lista de alertas volta vazia e o app mostra "Registro salvo. Nenhum parâmetro fora do ideal.".
 
 ---
 
@@ -373,10 +405,10 @@ A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de an
 **Pré-condição:**
 - O usuário deve estar logado e o aquário deve ser dele.
 - O aquário deve ter pelo menos um registro de parâmetros.
-**Situação:** Parcial. Pronto no backend (`GET /aquarios/{id}/diagnostico`). Sem tela no app.
+**Situação:** Implementado. Dashboard (`DiagnosticoCard.tsx`) + `GET /aquarios/{id}/diagnostico`.
 
 **Fluxo principal:**
-1. O usuário escolhe o aquário e pede o diagnóstico.
+1. O usuário abre o Dashboard com um aquário selecionado. O app pede o diagnóstico sozinho e pede de novo depois de cada mudança feita na tela.
 2. O sistema confere se o aquário pertence ao usuário.
 3. O sistema pega o **registro mais recente** do aquário.
 4. O sistema analisa esse registro contra as espécies do aquário (mesmas regras do UC-18).
@@ -392,12 +424,14 @@ A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de an
    - **ATENCAO:** há alertas, mas nenhum crítico.
    - **CRITICO:** há pelo menos um alerta crítico.
 10. O sistema devolve o estado e a lista de alertas, cada um com a recomendação.
+11. O app mostra o card "Diagnóstico do aquário" com o estado em cores (verde: Saudável; amarelo: Atenção; vermelho: Crítico), a quantidade de alertas e cada alerta com a recomendação.
 
 **Fluxos alternativos e exceções:**
 - **Aquário marinho sem salinidade:** o registro sem salinidade é recusado no cadastro (UC-15). Por isso, ele nunca chega a entrar no diagnóstico.
-- **Aquário sem nenhum registro:** o sistema não gera o diagnóstico e mostra "O aquário ainda não possui registros de parâmetros para gerar um diagnóstico." (400).
+- **Aquário sem nenhum registro:** o sistema não gera o diagnóstico e responde "O aquário ainda não possui registros de parâmetros para gerar um diagnóstico." (400). O app mostra "Sem diagnóstico ainda. Registre os parâmetros da água para receber a análise.".
 - **Aquário sem espécies:** o diagnóstico é gerado com o alerta ATENCAO "Cadastre espécies para receber análises.", pedindo o cadastro de espécies. O estado fica pelo menos ATENCAO.
 - **Aquário não ciclado com menos de 30 dias:** o sistema adiciona o alerta ATENCAO "Aquário em ciclagem (dia X de 30)…", recomendando monitorar amônia e nitrito e não adicionar novos animais.
+- **Sem problemas:** o app mostra "Nenhum problema encontrado no último registro.".
 - **Recurso de outro usuário:** o sistema nega o acesso (403) e não mostra nada.
 - **Aquário não encontrado:** 404.
 
@@ -407,17 +441,17 @@ A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de an
 
 **Ator:** Aquarista
 **Pré-condição:** O aquário deve ter pelo menos um animal associado.
-**Situação:** Parcial. Pronto no backend (`GET /aquarios/{id}/parametros-ideais`). Sem tela no app.
+**Situação:** Implementado. Aba Parâmetros (`ParametrosIdeaisCard.tsx`) + `GET /aquarios/{id}/parametros-ideais`.
 
 **Fluxo principal:**
-1. O usuário escolhe o aquário e pede os parâmetros ideais.
+1. O usuário abre a aba Parâmetros com um aquário selecionado.
 2. O sistema pega os animais do aquário.
 3. O sistema calcula a faixa de pH e de temperatura que serve para todos eles (o cruzamento das faixas, RN15).
-4. O sistema mostra o pH mínimo e máximo e a temperatura mínima e máxima.
+4. O app mostra o card "Parâmetros Ideais" com o pH mínimo e máximo e a temperatura mínima e máxima.
 
 **Fluxos alternativos e exceções:**
-- O aquário não tem animais: "Aquário não possui animais associados para calcular parâmetros ideais." (400).
-- Os animais não têm uma faixa de pH ou temperatura em comum: "As espécies deste aquário não têm uma faixa de pH ou temperatura em comum. Consulte os alertas de compatibilidade no diagnóstico." (400).
+- O aquário não tem animais: o sistema responde "Aquário não possui animais associados para calcular parâmetros ideais." (400). O app mostra "Sem espécies no aquário. Adicione espécies para calcular a faixa ideal.".
+- Os animais não têm uma faixa de pH ou temperatura em comum: o sistema responde "As espécies deste aquário não têm uma faixa de pH ou temperatura em comum. Consulte os alertas de compatibilidade no diagnóstico." (400). **Atenção:** o app trata todo erro 400 como "sem espécies", então nesse caso ele também mostra "Sem espécies no aquário".
 - Aquário de outro usuário: acesso negado (403).
 
 ---
@@ -445,20 +479,26 @@ A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de an
 ## UC-22 - Dimensionar Equipamento (RF16)
 
 **Ator:** Aquarista
-**Pré-condição:** O usuário deve ter um aquário cadastrado.
-**Situação:** Parcial. Pronto no backend (`/equipamento`). Sem tela no app. O sistema **verifica** o equipamento informado, mas não calcula sozinho um valor ideal para sugerir.
+**Pré-condição:** O usuário deve ter um aquário selecionado.
+**Situação:** Implementado. Dashboard (`EquipamentosCard.tsx`, `EquipamentoForm.tsx`) + `/equipamento`. Editar equipamento existe só no backend (`PUT`).
 
 **Fluxo principal:**
-1. O usuário escolhe o aquário e cadastra um equipamento: tipo (FILTRO, TERMOSTATO ou ILUMINACAO), nome, marca, modelo e o valor principal (vazão em L/h, potência em W ou lúmens).
-2. O sistema compara o valor com a litragem do aquário (RN09):
+1. No card "Equipamentos" do Dashboard, o usuário toca em "Adicionar".
+2. O usuário escolhe o tipo (Filtro, Termostato ou Iluminação), informa nome, marca e modelo (opcionais) e o valor principal do tipo: vazão em L/h, potência em W ou luminosidade em lúmens.
+3. Enquanto o usuário preenche, o app mostra a faixa recomendada para a litragem. Exemplo para 100 L: "Recomendado: 300 a 500 L/h".
+4. O usuário toca em "Adicionar equipamento".
+5. O sistema compara o valor com a litragem do aquário (RN09):
    - Filtro: vazão de 3 a 5 vezes o volume por hora.
    - Termostato: pelo menos 1 W por litro.
    - Iluminação: de 30 a 60 lúmens por litro.
-3. O sistema salva o equipamento e mostra se ele está dimensionado corretamente (sim ou não).
+6. O sistema salva o equipamento. O app mostra "✓ Bem dimensionado" ou "⚠ Fora da faixa" e recarrega o diagnóstico (a iluminação conta na análise das plantas, RN18).
 
 **Fluxos alternativos e exceções:**
-- Editar, listar ou excluir equipamentos: `PUT`, `GET` e `DELETE` em `/equipamento`, sempre com a mesma verificação.
-- Equipamento sem o valor do seu tipo (filtro sem vazão, termostato sem potência, iluminação sem lúmens): a verificação falha com erro interno (500). Ainda não há validação com mensagem amigável.
+- Nome vazio: o app mostra "Informe o nome do equipamento.".
+- Valor principal vazio ou menor ou igual a zero: o app pede o valor (por exemplo, "Informe a vazão (L/h).").
+- Algum equipamento fora da faixa: o app mostra uma nota com as referências (3 a 5× o volume, cerca de 1 W/L, 30 a 60 lm/L).
+- Excluir: o usuário toca na lixeira do equipamento.
+- *(Pela API, sem o app)* Equipamento sem o valor do seu tipo: a verificação falha com erro interno (500). Pelo app isso não acontece, porque o formulário exige o valor.
 - Aquário ou equipamento de outro usuário: acesso negado (403).
 
 ---
@@ -466,51 +506,60 @@ A incompatibilidade entre espécies **não bloqueia** nenhum cadastro, nem de an
 ## UC-23 - Gerenciar Lembrete (RF17)
 
 **Ator:** Aquarista
-**Pré-condição:** O usuário deve ter um aquário cadastrado.
-**Situação:** Parcial. Pronto no backend (`/lembrete`). No app, a aba Lembretes existe, mas está vazia.
+**Pré-condição:** O usuário deve ter um aquário selecionado.
+**Situação:** Parcial. Implementado no app: criar, concluir, reabrir e excluir (aba Lembretes + `/lembrete`). Editar o título ou a data existe só no backend (`PUT`).
 
 **Fluxo principal:**
-1. O usuário abre a aba Lembretes e escolhe criar um lembrete.
-2. O usuário escolhe o aquário e informa o título e a data e hora do lembrete.
-3. O usuário confirma.
-4. O sistema salva o lembrete. Os campos "concluído" e "notificado" vêm na requisição e devem ir como falso em um lembrete novo.
-5. Depois, o usuário pode ver os lembretes (todos os seus ou os de um aquário), editar, marcar como concluído ou excluir.
+1. Na aba Lembretes, o usuário toca em "Novo".
+2. O usuário escreve o título (até 100 caracteres) ou toca em uma sugestão pronta ("Trocar parte da água", "Testar parâmetros", "Limpar o filtro", "Fertilizar as plantas") e escolhe a data e a hora.
+3. O usuário toca em "Salvar".
+4. Se as notificações estiverem desligadas, o app pede a permissão.
+5. O sistema salva o lembrete do aquário selecionado como não concluído e não notificado.
+6. O app mostra os lembretes do aquário em "Próximos" (do mais próximo para o mais distante) e "Concluídos". Lembrete vencido aparece como "Atrasado".
+7. O usuário pode tocar no círculo ao lado do lembrete para marcar como concluído (ou voltar para pendente) e pode excluir com confirmação ("Excluir este lembrete?").
 
 **Fluxos alternativos e exceções:**
-- Sem título ou sem data: o banco não aceita o lembrete. Ainda não há validação com mensagem amigável para esse caso.
+- Título vazio: o app mostra "Informe o que precisa ser feito.".
+- Data no passado: o app mostra "Escolha um horário no futuro.".
+- *(Pela API, sem o app)* Sem título ou sem data: o banco não aceita o lembrete. O backend não tem validação com mensagem amigável para esse caso.
 - Aquário ou lembrete de outro usuário: acesso negado (403).
 
 ---
 
 ## UC-24 - Notificar Lembrete (RF18)
 
-**Ator:** Sistema
+**Ator:** Sistema (app)
 **Pré-condição:**
-- O usuário deve ter pelo menos um lembrete.
-- O celular do usuário deve ter registrado o token de push do Expo (`POST /dispositivo/cadastrar`).
-**Situação:** Parcial. Pronto no backend (`LembreteSchedulerService` e `NotificacaoPushService`). O app ainda não registra o token de push.
+- O usuário deve ter pelo menos um lembrete pendente com data no futuro.
+- O usuário deve ter permitido as notificações no celular.
+**Situação:** Implementado com **notificações locais** no app (`utils/notificacoes.ts`, com `expo-notifications`). O backend também tem um envio por push, mas o app não usa esse caminho (veja o fluxo alternativo).
 
 **Fluxo principal:**
-1. A cada 60 segundos, o sistema procura lembretes com data e hora já passadas, não concluídos e ainda não notificados.
-2. Para cada lembrete, o sistema envia uma notificação push, pela API do Expo, para todos os celulares cadastrados do usuário.
-3. O sistema marca o lembrete como notificado, para não enviar de novo.
+1. Ao abrir o app e sempre que a lista de lembretes muda, o app busca todos os lembretes do usuário (`GET /lembrete/meus`).
+2. O app apaga as notificações agendadas no celular e agenda de novo uma para cada lembrete pendente com data no futuro (até 60, por limite do iOS).
+3. Na hora do lembrete, o celular mostra a notificação com o título e o texto "Lembrete do aquário <nome>", mesmo com o app aberto.
 
 **Fluxos alternativos e exceções:**
-- Não há lembretes vencidos: o sistema não faz nada até a próxima verificação.
-- Lembrete já concluído: o sistema pula esse lembrete.
-- O usuário não tem celular cadastrado: nenhum push é enviado, mas o lembrete é marcado como notificado.
+- Notificações desligadas: a aba Lembretes mostra um aviso. Ao tocar nele, o app pede a permissão.
+- Versão web: o app avisa "As notificações funcionam apenas no app do celular." e não agenda nada.
+- Lembrete concluído ou com data no passado: não é agendado.
+- O usuário sai da conta: o app cancela todas as notificações agendadas.
+- *(Push pelo backend, não usado pelo app)* A cada 60 segundos, o backend procura lembretes vencidos, não concluídos e não notificados, envia um push pela API do Expo para os celulares cadastrados em `/dispositivo` e marca o lembrete como notificado (RN13). Como o app não cadastra o celular em `/dispositivo`, nenhum push é enviado, mas os lembretes vencidos são marcados como notificados mesmo assim.
 
 ---
 
 ## UC-25 - Gerar Gráficos (RF14)
 
 **Ator:** Aquarista
-**Situação:** **Não implementado (planejado).** Não existe tela de gráfico nem endpoint próprio.
+**Pré-condição:** O aquário deve ter registros de parâmetros.
+**Situação:** Implementado. Aba Parâmetros (`GraficoParametros.tsx`, com `react-native-svg`). Não tem endpoint próprio: usa os dados de `GET /registro/aquario/{id}`.
 
-**Fluxo planejado:**
-1. O usuário escolhe o aquário e um parâmetro (pH, temperatura, amônia etc.).
-2. O app busca o histórico de registros (`GET /registro/aquario/{id}`).
-3. O app mostra um gráfico com a variação do parâmetro ao longo dos dias.
+**Fluxo principal:**
+1. O usuário abre a aba Parâmetros com um aquário selecionado.
+2. O usuário escolhe o parâmetro nos botões: pH, Temp, Amônia, NO₂ ou NO₃.
+3. O app desenha um gráfico de linha com um ponto para cada registro, do mais antigo para o mais novo, com as datas do primeiro e do último registro.
+4. O app mostra embaixo o último valor medido.
 
-**Exceção planejada:**
-- Menos de dois registros: o app avisa que não há dados suficientes para o gráfico.
+**Fluxos alternativos e exceções:**
+- Menos de 2 registros com aquele parâmetro: o app mostra "Faça pelo menos 2 registros com <parâmetro> para ver a evolução.".
+- Registros sem o parâmetro (por exemplo, sem nitrito): esses registros ficam fora do gráfico daquele parâmetro.

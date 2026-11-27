@@ -26,12 +26,13 @@ Os aplicativos que já existem (como Acuaryo, Diário do Aquário e AquaPeixe) s
 - O sistema verifica se as espécies do aquário são compatíveis entre si, tanto pela água quanto pelo comportamento (agressividade, territorialismo e risco de predação). A incompatibilidade não impede o cadastro, mas aparece como alerta no diagnóstico.
 - O sistema verifica se as plantas recebem luz suficiente e se têm o CO2 de que precisam.
 - O sistema classifica o estado do aquário em **SAUDAVEL**, **ATENCAO** ou **CRITICO**.
+- O usuário vê o histórico das medições e um gráfico com a variação de cada parâmetro ao longo dos dias.
 - O sistema verifica se o filtro, o termostato e a iluminação cadastrados têm o tamanho certo para a litragem do aquário.
-- O sistema sugere a faixa ideal de pH e temperatura para o aquário e as espécies que combinam com ele.
-- O usuário pode criar lembretes de manutenção (como trocas de água) e receber notificação push no celular.
+- O sistema sugere a faixa ideal de pH e temperatura para o aquário. O backend também sabe sugerir as espécies que combinam com ele (essa tela ainda não existe no app).
+- O usuário pode criar lembretes de manutenção (como trocas de água) e recebe uma notificação no celular na hora de cada um.
 - O usuário pode consultar uma enciclopédia de espécies. Só o administrador cadastra e edita as espécies do catálogo.
 
-> **Situação atual:** a maior parte dessas funções já está pronta no backend. O app ainda está no começo: ele tem login, lista de aquários e o formulário de registro de parâmetros. O status de cada função está em [requisitos.md](requisitos.md).
+> **Situação atual:** as funções principais estão prontas no app e no backend: conta, aquários, espécies, registros com análise, diagnóstico, gráfico, equipamentos e lembretes com notificação. Algumas funções existem só no backend, como alterar a conta, as telas de administração do catálogo e as espécies recomendadas. O status de cada função está em [requisitos.md](requisitos.md).
 
 ## Para quem é
 

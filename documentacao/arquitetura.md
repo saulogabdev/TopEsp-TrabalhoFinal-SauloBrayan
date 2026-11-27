@@ -7,8 +7,8 @@ App (React Native + Expo)  --->  Backend (Spring Boot)  --->  MySQL
         celular                      API REST                 banco
 ```
 
-- O **app** mostra as telas e guarda o token do usuário.
-- O **backend** guarda os dados, aplica as regras de negócio (análise, compatibilidade, diagnóstico) e envia as notificações push.
+- O **app** mostra as telas, guarda o token do usuário, desenha os gráficos e agenda as notificações dos lembretes no próprio celular.
+- O **backend** guarda os dados e aplica as regras de negócio (análise, compatibilidade, diagnóstico, dimensionamento). Ele também tem um envio de push, que o app ainda não usa.
 
 ---
 
@@ -20,34 +20,42 @@ O código do app fica na branch `frontend`, na pasta `frontend/`. Todo o código
 
 ```
 frontend/
-├── assets/images/        imagens e ícones do app
-├── docs/                 anotações de progresso e especificação da API
+├── assets/images/          imagens e ícones do app
+├── docs/                   anotações, especificação da API e scripts SQL de exemplo
 └── src/
-    ├── app/              telas (rotas do Expo Router)
-    │   ├── _layout.tsx   layout raiz: providers e proteção de rotas
+    ├── app/                telas (rotas do Expo Router)
+    │   ├── _layout.tsx     layout raiz: providers, proteção de rotas e notificações
     │   ├── login.tsx
-    │   └── (tabs)/       grupo das abas
-    │       ├── _layout.tsx
-    │       ├── index.tsx       (Dashboard)
+    │   ├── cadastro.tsx
+    │   ├── recuperar-senha.tsx
+    │   └── (tabs)/         grupo das abas
+    │       ├── _layout.tsx (abas com ícones e cabeçalho)
+    │       ├── index.tsx   (Dashboard)
     │       ├── parametros.tsx
     │       ├── especies.tsx
     │       ├── lembretes.tsx
     │       └── perfil.tsx
-    ├── components/       peças visuais reutilizáveis
-    ├── contexts/         estado global (React Context)
-    ├── services/         comunicação com a API e com o armazenamento
-    └── types/            tipos TypeScript dos dados
+    ├── components/         peças visuais reutilizáveis
+    ├── contexts/           estado global (React Context)
+    ├── hooks/              hooks próprios que carregam e alteram dados de uma tela
+    ├── services/           comunicação com a API e com o armazenamento
+    ├── types/              tipos TypeScript dos dados
+    ├── utils/              funções de apoio (datas, formatação, ciclagem, notificações)
+    └── theme.ts            cores, gradientes, cantos e sombra do app
 ```
 
 ### Camadas e responsabilidades
 
 | Camada | Pasta | Responsabilidade | Padrão de nome | Exemplos |
 |---|---|---|---|---|
-| Telas (rotas) | `src/app/` | Cada arquivo é uma tela. O Expo Router cria a rota a partir do nome do arquivo. A tela junta componentes e usa os contexts. | Nome da tela em minúsculas, sem acento: `nome.tsx`. `index.tsx` é a tela inicial do grupo. `_layout.tsx` define a navegação da pasta. Pastas entre parênteses, como `(tabs)`, agrupam telas sem mudar a URL. | `login.tsx`, `(tabs)/parametros.tsx`, `(tabs)/_layout.tsx` |
-| Componentes | `src/components/` | Peças de interface reutilizáveis, como cards e formulários. Recebem dados e funções por props e não chamam a API. | PascalCase: Entidade + tipo do componente, `.tsx`. | `AquarioCard.tsx`, `AquarioForm.tsx`, `RegistroForm.tsx` |
-| Contexts | `src/contexts/` | Guardam o estado compartilhado entre telas (token, aquários, aquário selecionado, registros). `AuthContext` e `AquarioContext` chamam os services. `RegistroContext` ainda guarda tudo só na memória. | PascalCase: Entidade + `Context.tsx`. Cada arquivo exporta um `EntidadeProvider` e um hook `useEntidadeContext`. | `AuthContext.tsx` (`AuthProvider`, `useAuthContext`), `AquarioContext.tsx`, `RegistroContext.tsx` |
-| Services | `src/services/` | Fazem as chamadas HTTP para o backend com `fetch` (enviando o header `Authorization: Bearer <token>`) e guardam o token no aparelho. | camelCase: entidade + `Service.ts` para chamadas à API. Arquivos de apoio têm nome descritivo em camelCase. | `aquarioService.ts`, `usuarioService.ts`, `api.ts` (URL da API, lida de `EXPO_PUBLIC_API_URL`), `tokenStorage.ts` |
-| Tipos | `src/types/` | Definem o formato dos dados que vêm da API e que vão para ela, espelhando as entidades do backend. | Entidade em minúsculas e no singular: `entidade.ts`. Os tipos são PascalCase (`Aquario`, `NovoAquario`). `index.ts` reexporta tudo. | `aquario.ts`, `registro.ts`, `especie.ts`, `index.ts` |
+| Telas (rotas) | `src/app/` | Cada arquivo é uma tela. O Expo Router cria a rota a partir do nome do arquivo. A tela junta componentes e usa os contexts e os hooks. | Nome da tela em minúsculas, sem acento, com hífen entre palavras: `nome.tsx`. `index.tsx` é a tela inicial do grupo. `_layout.tsx` define a navegação da pasta. Pastas entre parênteses, como `(tabs)`, agrupam telas sem mudar a URL. | `login.tsx`, `recuperar-senha.tsx`, `(tabs)/parametros.tsx`, `(tabs)/_layout.tsx` |
+| Componentes | `src/components/` | Peças de interface reutilizáveis: cards, formulários, janelas (modais) e itens de lista. A maioria recebe dados e funções por props. Dois cards buscam os próprios dados na API: `EquipamentosCard` e `ParametrosIdeaisCard`. | PascalCase, `.tsx`: Entidade + tipo (`AquarioCard`, `EquipamentoForm`, `LembreteItem`) ou `Modal` + ação + entidade (`ModalExcluirAquario`). Exceção: `ui.tsx`, em minúsculas, reúne os componentes básicos (`Tela`, `Card`, `BotaoGradiente`, `EstadoVazio`, `MensagemErro` etc.). | `AquarioCard.tsx`, `RegistroForm.tsx`, `DiagnosticoCard.tsx`, `GraficoParametros.tsx`, `ModalEncerrarCiclagem.tsx`, `ui.tsx` |
+| Contexts | `src/contexts/` | Guardam o estado compartilhado entre telas (token e usuário, aquários e aquário selecionado, catálogo de animais) e chamam os services. | PascalCase: Entidade + `Context.tsx`. Cada arquivo exporta um `EntidadeProvider` e um hook `useEntidadeContext`. | `AuthContext.tsx` (`AuthProvider`, `useAuthContext`), `AquarioContext.tsx`, `RegistroContext.tsx`, `EspecieContext.tsx` |
+| Hooks | `src/hooks/` | Carregam e alteram os dados de um assunto (espécies do aquário, lembretes), recarregando quando a tela ganha foco. | camelCase: `use` + assunto, `.ts`. | `usePeixesDoAquario.ts`, `usePlantasDoAquario.ts`, `useLembretes.ts` |
+| Services | `src/services/` | Fazem as chamadas HTTP para o backend com `fetch` (enviando o header `Authorization: Bearer <token>`), transformam erros em mensagens em português e guardam o token no aparelho. | camelCase: entidade + `Service.ts` para chamadas à API. Arquivos de apoio têm nome descritivo em camelCase. | `aquarioService.ts`, `registroService.ts`, `lembreteService.ts`, `api.ts` (URL da API, lida de `EXPO_PUBLIC_API_URL`, e tratamento de erros), `tokenStorage.ts` |
+| Tipos | `src/types/` | Definem o formato dos dados que vêm da API e que vão para ela, espelhando os DTOs do backend. | Entidade em minúsculas e no singular: `entidade.ts`. Os tipos são PascalCase (`Aquario`, `NovoAquario`). `index.ts` reexporta tudo. | `aquario.ts`, `registro.ts`, `especie.ts`, `index.ts` |
+| Utilitários | `src/utils/` | Funções sem tela: datas sem fuso, formatação, regra da ciclagem (30 dias) e agendamento das notificações locais. | camelCase pelo assunto, `.ts`. | `dataHora.ts`, `formatar.ts`, `ciclagem.ts`, `notificacoes.ts` |
+| Tema | `src/theme.ts` | Cores, gradientes, raios dos cantos e sombra usados por todas as telas (ver [interface.md](interface.md)). | Arquivo único. | `cores`, `gradientes`, `raio`, `sombra` |
 
 ### Fluxo de uma ação no app
 
@@ -57,19 +65,25 @@ Tela (app/)  ->  Context (contexts/)  ->  Service (services/)  ->  API do backen
      +---------------------- estado atualizado <------------------------+
 ```
 
-Exemplo: a aba Dashboard (`(tabs)/index.tsx`) lê os aquários do `AquarioContext`. O context chama `listarMeusAquarios` em `aquarioService.ts`, que faz `GET /aquarios/meus` com o token.
+Exemplo: a aba Dashboard (`(tabs)/index.tsx`) lê os aquários do `AquarioContext`. O context chama `listarMeusAquarios` em `aquarioService.ts`, que faz `GET /aquarios/meus` com o token. Em algumas telas, um hook faz o papel do context (por exemplo, `useLembretes` na aba Lembretes).
 
 ### Navegação e login
 
-- O `_layout.tsx` raiz envolve o app com `AuthProvider`, `AquarioProvider` e `RegistroProvider`.
-- Ele usa `Stack.Protected`: sem token, só a tela `login` fica acessível. Com token, só as abas `(tabs)`.
+- O `_layout.tsx` raiz envolve o app com `AuthProvider`, `AquarioProvider`, `RegistroProvider` e `EspecieProvider`.
+- Ele usa `Stack.Protected`: sem token, só as telas `login`, `cadastro` e `recuperar-senha` ficam acessíveis. Com token, só as abas `(tabs)`.
 - O token é salvo com `expo-secure-store` no celular (no navegador, `localStorage`).
+- Se a API responder 401 ou 403, o app apaga o token e volta para o login com o aviso "Sua sessão expirou. Entre novamente.".
+
+### Notificações dos lembretes
+
+- O app usa **notificações locais** (`expo-notifications`), agendadas no próprio celular por `utils/notificacoes.ts`.
+- Ao abrir as abas e sempre que os lembretes mudam, o app busca `GET /lembrete/meus`, apaga a agenda do celular e agenda de novo os lembretes pendentes no futuro (até 60).
+- Ao sair da conta, o app cancela tudo. Na versão web, não há notificações.
 
 ### Situação atual do app
 
-- Chamam a API de verdade: login (`POST /usuarios/login`) e lista de aquários (`GET /aquarios/meus`).
-- Ainda ficam só na memória: cadastrar aquário e salvar registro de parâmetros. A função `cadastrarAquario` já existe em `aquarioService.ts`, mas ainda não é chamada.
-- As abas Espécies e Lembretes ainda não têm conteúdo. A aba Perfil só tem o botão Sair.
+- As cinco abas e as três telas de entrada usam a API de verdade.
+- Ainda não existem no app: alterar ou excluir a conta, alterar a quantidade de uma espécie, filtros do catálogo, telas de administração do catálogo, espécies recomendadas, editar equipamento e editar o título ou a data de um lembrete. Essas funções existem só no backend (ver [requisitos.md](requisitos.md)).
 
 ---
 
@@ -112,3 +126,4 @@ Os services de regra de negócio que não são de uma entidade levam o nome do a
 
 - O `LembreteSchedulerService` roda a cada **60 segundos** e procura lembretes vencidos.
 - O `NotificacaoPushService` envia o push pela **API do Expo** (`https://exp.host/--/api/v2/push/send`), usando o token do celular salvo em `DispositivoNotificacao`. O backend não usa o Firebase diretamente.
+- Hoje o app não cadastra o celular em `/dispositivo`, então esse push não chega a ninguém. Os avisos que o usuário recebe são as notificações locais do app (ver acima).
