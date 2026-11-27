@@ -1,13 +1,16 @@
 import { Aquario, NovoAquario } from "@/types";
-import { listarMeusAquarios, cadastrarAquario } from "@/services/aquarioService";
+import { listarMeusAquarios, cadastrarAquario, atualizarAquario, excluirAquario } from "@/services/aquarioService";
+import { ehSessaoExpirada, MENSAGEM_SESSAO_EXPIRADA } from "@/services/api";
 import { createContext, useState, ReactNode, useContext, useEffect } from "react";
 import { useAuthContext } from "./AuthContext";
 
 type AquarioContextType = {
     aquarios: Aquario[];
     idSelecionado: number | null;
-    adicionarAquario: (novoAquario: NovoAquario) => void;
+    adicionarAquario: (novoAquario: NovoAquario) => Promise<void>;
     selecionarAquario: (idAquario: number) => void;
+    editarAquario: (idAquario: number, dadosAtualizados: NovoAquario) => Promise<void>;
+    removerAquario: (idAquario: number) => Promise<void>;
     erro: string;
     carregando: boolean;
 }
@@ -15,7 +18,7 @@ type AquarioContextType = {
 const AquarioContext = createContext<AquarioContextType | null>(null);
 
 export function AquarioProvider({ children }: { children: ReactNode }) {
-    const {token} = useAuthContext();
+    const { token, sair } = useAuthContext();
     const [aquarios, setAquarios] = useState<Aquario[]>([]);
     const [carregando, setCarregando] = useState<boolean>(true);
     const [idSelecionado, setIdSelecionado] = useState<number | null>(null);
@@ -38,30 +41,80 @@ export function AquarioProvider({ children }: { children: ReactNode }) {
                     setIdSelecionado(listaAquarios[0].id);
                 }
             } catch (error) {
+                if (ehSessaoExpirada(error)) {
+                    await sair(MENSAGEM_SESSAO_EXPIRADA);
+                    return;
+                }
                 if (error instanceof Error) {
                     setErro(error.message);
                 }
-                
             } finally {
                 setCarregando(false);
             }
-            
         }
         carregarAquarios();
-    }, [token]);
-    
+    }, [token, sair]);
 
-    function adicionarAquario(novoAquario: NovoAquario) {
-        const aquario: Aquario = {
-            id: Date.now(), nome: novoAquario.nome,
-            litragem: novoAquario.litragem,
-            tipoAgua: novoAquario.tipoAgua,
-            nivelPlantas: novoAquario.nivelPlanta,
-            dataMontagem: new Date().toISOString(),
-            isCiclado: novoAquario.isCiclado,
-            injecaoCO2: novoAquario.injecaoCO2
-        };
-        setAquarios([...aquarios, aquario]);
+
+    
+    // o erro sobe para o formulario; o catch so trata a sessao expirada
+    async function adicionarAquario(novoAquario: NovoAquario): Promise<void> {
+        if (token === null) {
+            throw new Error("Usuário não autenticado");
+        }
+
+        try {
+            await cadastrarAquario(token, novoAquario);
+            // a api nao devolve o aquario cadastrado, entao busca a lista de novo
+            const listaAtualizada = await listarMeusAquarios(token);
+
+            setAquarios(listaAtualizada);
+
+            setIdSelecionado(listaAtualizada.reduce((idMaior, aquario) => Math.max(idMaior, aquario.id), 0));
+        } catch (error) {
+            if (ehSessaoExpirada(error)) {
+                await sair(MENSAGEM_SESSAO_EXPIRADA);
+            }
+            throw error;
+        }
+    }
+
+    async function removerAquario(idAquario: number): Promise<void> {
+        if (token === null) {
+            throw new Error("Usuário não autenticado");
+        }
+
+        try {
+            await excluirAquario(token, idAquario);
+            if (idSelecionado === idAquario) {
+                setIdSelecionado(null);
+            }
+            const listaAtualizada = await listarMeusAquarios(token);
+            setAquarios(listaAtualizada);
+        } catch (error) {
+            if (ehSessaoExpirada(error)) {
+                await sair(MENSAGEM_SESSAO_EXPIRADA);
+            }
+            throw error;
+        }
+    }
+
+    async function editarAquario(idAquario: number, dadosAtualizados: NovoAquario): Promise<void> {
+        if (token === null) {
+            throw new Error("Usuário não autenticado");
+        }
+
+        try {
+            await atualizarAquario(token, idAquario, dadosAtualizados);
+
+            const listaAtualizada = await listarMeusAquarios(token);
+            setAquarios(listaAtualizada);
+        } catch (error) {
+            if (ehSessaoExpirada(error)) {
+                await sair(MENSAGEM_SESSAO_EXPIRADA);
+            }
+            throw error;
+        }
     }
 
     function selecionarAquario(idAquario: number) {
@@ -73,8 +126,10 @@ export function AquarioProvider({ children }: { children: ReactNode }) {
         idSelecionado,
         adicionarAquario,
         selecionarAquario,
+        removerAquario,
+        editarAquario,
         erro,
-        carregando
+        carregando,
     };
 
     return (
@@ -91,3 +146,4 @@ export function useAquarioContext() {
     }
     return contexto;
 }
+

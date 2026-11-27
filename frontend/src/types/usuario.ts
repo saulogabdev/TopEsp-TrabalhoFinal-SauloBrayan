@@ -1,9 +1,9 @@
 export type Role = 'USER' | 'ADMIN';
 
 export type Usuario = {
-  idUsuario: string;
+  id: string;
   email: string;
   nome: string;
-  dataCadastro: string; // data ISO, ex: "2026-09-24T14:30:00"
+  dataCadastro: string;
   role: Role;
 };
