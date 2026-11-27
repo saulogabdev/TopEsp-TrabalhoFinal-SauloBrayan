@@ -24,6 +24,7 @@ target/
 /scripts
 /nbbuild/
 /dist/
+target/
 /nbdist/
 /.nb-gradle/
 build/
